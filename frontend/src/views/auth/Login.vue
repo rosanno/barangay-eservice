@@ -72,10 +72,12 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import AuthLayout from '@/layouts/AuthLayout.vue'
 import { useAuthStore } from '@/store/auth'
+import { homeFor } from '@/utils/roleHome'
 
+const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 
@@ -94,11 +96,8 @@ async function handleSubmit() {
   loading.value = true
   try {
     const user = await authStore.login(form)
-    if (user.role === 'admin' || user.role === 'staff') {
-      router.push('/admin/dashboard')
-    } else {
-      router.push('/dashboard')
-    }
+    const redirect = route.query.redirect
+    router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : homeFor(user))
   } catch (err) {
     errorMessage.value =
       err?.response?.data?.message || 'Unable to sign in. Check your details and try again.'
