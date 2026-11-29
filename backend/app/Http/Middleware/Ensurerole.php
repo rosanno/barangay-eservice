@@ -4,19 +4,19 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Symfony\Component\HttpFoundation\Response;
 
-// Usage: ->middleware('role:admin')  or  ->middleware('role:admin,staff')
-// Skip this file if you already have an equivalent RBAC middleware.
+/**
+ * Usage: ->middleware('role:admin,staff')
+ * Register in bootstrap/app.php:  $middleware->alias(['role' => \App\Http\Middleware\EnsureRole::class]);
+ */
 class EnsureRole
 {
-    public function handle(Request $request, Closure $next, string ...$roles): Response
+    public function handle(Request $request, Closure $next, string ...$roles)
     {
-        $user = $request->user();
+        $role = $request->user()?->role;
+        $role = $role instanceof \BackedEnum ? $role->value : $role; // works if `role` is enum-cast
 
-        if (!$user || !$user->is_active || !in_array($user->role, $roles, true)) {
-            abort(403, 'You do not have permission to do that.');
-        }
+        abort_unless($role && in_array($role, $roles, true), 403, 'You do not have access to this resource.');
 
         return $next($request);
     }

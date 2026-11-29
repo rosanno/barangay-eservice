@@ -1,11 +1,14 @@
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import AdminDashboard from '@/views/admin/Dashboard.vue'
 
+const OFFICE = ['admin', 'staff'] // day-to-day office work
+const ADMIN_ONLY = ['admin']
+
 export const adminRoutes = [
   {
     path: '/admin',
     component: AdminLayout,
-    meta: { requiresAuth: true, requiresAdmin: true },
+    meta: { requiresAuth: true, roles: OFFICE }, // whole shell: admin + staff
     children: [
       { path: '', redirect: '/admin/dashboard' },
       { path: 'dashboard', name: 'admin-dashboard', component: AdminDashboard },
@@ -15,12 +18,7 @@ export const adminRoutes = [
       { path: 'residents/new', name: 'admin-residents-new', component: () => import('@/views/admin/NewResident.vue') },
 
       // Households
-      {
-        path: 'households',
-        name: 'admin-households',
-        component: () => import('@/views/admin/Households.vue'),
-        meta: { roles: ['admin', 'staff'] },
-      },
+      { path: 'households', name: 'admin-households', component: () => import('@/views/admin/Households.vue') },
       { path: 'households/new', name: 'admin-household-new', component: () => import('@/views/admin/HouseholdForm.vue') },
       { path: 'households/:id/edit', name: 'admin-household-edit', component: () => import('@/views/admin/HouseholdForm.vue') },
 
@@ -41,34 +39,23 @@ export const adminRoutes = [
       // Enable when built (path must match the nav: "assistant")
       // { path: 'assistant', name: 'admin-ai-assistant', component: () => import('@/views/admin/AiAssistant.vue') },
 
-      // System
-      { path: 'users', name: 'admin-staffadmins', component: () => import('@/views/admin/Staffadmins.vue') },
-      { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue') },
-
-      { path: 'puroks', name: 'admin-puroks', component: () => import('@/views/admin/Puroks.vue') },
-      { path: 'census/campaigns', name: 'admin-census-campaigns', component: () => import('@/views/admin/CensusCampaigns.vue') },
-
-      // Household survey verification
+      // ── Admin only ───────────────────────────────────────────────
+      { path: 'users', name: 'admin-staffadmins', component: () => import('@/views/admin/Staffadmins.vue'), meta: { roles: ADMIN_ONLY } },
+      { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue'), meta: { roles: ADMIN_ONLY } },
+      { path: 'puroks', name: 'admin-puroks', component: () => import('@/views/admin/Puroks.vue'), meta: { roles: ADMIN_ONLY } },
+      { path: 'census/campaigns', name: 'admin-census-campaigns', component: () => import('@/views/admin/CensusCampaigns.vue'), meta: { roles: ADMIN_ONLY } },
       {
         path: 'census/verification',
         name: 'admin-census-verification',
         component: () => import('@/views/admin/VerificationQueue.vue'),
-        meta: { roles: ['admin'] },
+        meta: { roles: ADMIN_ONLY },
       },
       {
         path: 'census/verification/:id(\\d+)',
-        name: 'admin-census-verification-survey',
+        name: 'admin-census-verification-review',
         component: () => import('@/views/staff/HouseholdSurveyForm.vue'),
-        meta: { roles: ['admin'], backTo: '/admin/census/verification' },
+        meta: { roles: ADMIN_ONLY, backTo: '/admin/census/verification' },
       },
     ],
   },
 ]
-
-// requiresAdmin here also matches the "staff" role, since staff needs the
-// same dashboard shell — refine the guard if staff should see a reduced
-// nav or different landing page:
-//
-// if (to.meta.requiresAdmin && !['admin', 'staff'].includes(auth.user?.role)) {
-//   return next('/dashboard')
-// }

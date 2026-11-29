@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\VerifyController;
 use App\Http\Controllers\Api\Admin\PurokController;
+use App\Http\Middleware\EnsureRole;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -121,20 +122,11 @@ Route::middleware('auth:sanctum')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | Admin-only routes
+    | Office routes — admin AND staff (day-to-day barangay work)
+    | Uses the middleware class directly, so no alias is needed in bootstrap/app.php.
     |----------------------------------------------------------------------
     */
-    Route::middleware('admin')->prefix('admin')->group(function () {
-        Route::post('/ai/translate', [AiController::class, 'translate'])->middleware('throttle:30,1');
-        Route::get('/users', [AdminUserController::class, 'index']);
-        Route::post('/users', [AdminUserController::class, 'store']);
-        Route::get('/users/{user}', [AdminUserController::class, 'show']);
-        Route::put('/users/{user}', [AdminUserController::class, 'update']);
-        Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus']);
-        Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
-        Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
-
-        // Admin-facing document requests → resolves to /api/admin/document-requests/...
+    Route::middleware(EnsureRole::class . ':admin,staff')->prefix('admin')->group(function () {
         Route::prefix('document-requests')->group(function () {
             Route::get('/', [DocumentRequestAdminController::class, 'index']);
             Route::post('/', [DocumentRequestAdminController::class, 'store']);
@@ -151,16 +143,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/{appointment}/status', [AppointmentAdminController::class, 'updateStatus']);
         });
 
-        Route::get('reports', [ReportsAdminController::class, 'index']);
-
-        Route::get('settings', [BarangaySettingController::class, 'show']);
-        Route::put('settings', [BarangaySettingController::class, 'update']);
-
-        Route::prefix('document-types')->group(function () {
-            Route::get('/', [DocumentTypeAdminController::class, 'index']);
-            Route::post('/', [DocumentTypeAdminController::class, 'store']);
-            Route::patch('/{documentType}', [DocumentTypeAdminController::class, 'update']);
-        });
+        Route::get('document-types', [DocumentTypeAdminController::class, 'index']);
 
         Route::prefix('households')->group(function () {
             Route::get('/stats', [HouseholdAdminController::class, 'stats']);
@@ -168,18 +151,46 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/', [HouseholdAdminController::class, 'index']);
             Route::get('/{household}', [HouseholdAdminController::class, 'show'])->whereNumber('household');
             Route::patch('/{household}/status', [HouseholdAdminController::class, 'updateStatus'])->whereNumber('household');
-            Route::delete('/{household}', [HouseholdAdminController::class, 'destroy'])->whereNumber('household');
         });
 
-        Route::get('reports/demographics', DemographicsReportController::class);
+        // Puroks are reference data staff need for forms; only admins may change them (below)
+        Route::apiResource('puroks', PurokController::class)->only(['index', 'show'])
+            ->parameters(['puroks' => 'purok:uuid']);
 
+        Route::get('reports', [ReportsAdminController::class, 'index']);
+        Route::get('reports/demographics', DemographicsReportController::class);
         Route::prefix('reports/appointments')->group(function () {
             Route::get('/summary', [AppointmentReportController::class, 'summary']);
             Route::get('/export', [AppointmentReportController::class, 'export']);
             Route::get('/', [AppointmentReportController::class, 'index']);
         });
+    });
 
-        Route::apiResource('puroks', PurokController::class)
+    /*
+    |----------------------------------------------------------------------
+    | Admin-only routes
+    |----------------------------------------------------------------------
+    */
+    Route::middleware('admin')->prefix('admin')->group(function () {
+        Route::post('/ai/translate', [AiController::class, 'translate'])->middleware('throttle:30,1');
+
+        Route::get('/users', [AdminUserController::class, 'index']);
+        Route::post('/users', [AdminUserController::class, 'store']);
+        Route::get('/users/{user}', [AdminUserController::class, 'show']);
+        Route::put('/users/{user}', [AdminUserController::class, 'update']);
+        Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus']);
+        Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
+        Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
+
+        Route::get('settings', [BarangaySettingController::class, 'show']);
+        Route::put('settings', [BarangaySettingController::class, 'update']);
+
+        Route::post('document-types', [DocumentTypeAdminController::class, 'store']);
+        Route::patch('document-types/{documentType}', [DocumentTypeAdminController::class, 'update']);
+
+        Route::delete('households/{household}', [HouseholdAdminController::class, 'destroy'])->whereNumber('household');
+
+        Route::apiResource('puroks', PurokController::class)->except(['index', 'show'])
             ->parameters(['puroks' => 'purok:uuid']);
 
         // Survey verification queue (review/approve/return reuse the shared /household-surveys endpoints)

@@ -6,11 +6,11 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const links = [
-  { title: 'Household Survey', icon: 'mdi-clipboard-list-outline', to: '/staff/household-surveys' },
+  { title: 'Household Survey', icon: 'mdi-clipboard-list-outline', to: '/staff/census-surveys' },
 ]
 
 async function logout() {
-  await auth.logout() 
+  await auth.logout() // ASSUMPTION: your store's logout action
   router.push('/login')
 }
 </script>
@@ -20,7 +20,7 @@ async function logout() {
     <v-app-bar flat border color="white">
       <v-app-bar-title class="font-weight-bold" style="color:#0B1F4B">Barangay E-Services · Staff</v-app-bar-title>
       <v-btn v-for="l in links" :key="l.to" :to="l.to" :prepend-icon="l.icon" variant="text">{{ l.title }}</v-btn>
-      <v-btn v-if="auth.user?.role === 'admin'" to="/admin" variant="text" prepend-icon="mdi-shield-account-outline">Admin</v-btn>
+      <v-btn v-if="['admin', 'staff'].includes(auth.user?.role)" to="/admin/dashboard" variant="text" prepend-icon="mdi-briefcase-outline">Office</v-btn>
       <!-- Staff can also be residents, so keep the resident portal one click away -->
       <v-btn to="/dashboard" variant="text" prepend-icon="mdi-account-outline">Resident portal</v-btn>
       <span class="text-body-2 text-medium-emphasis mx-3">{{ auth.user?.name }}</span>
