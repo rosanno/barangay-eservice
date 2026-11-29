@@ -379,7 +379,7 @@ const allNavItems = computed(() => [
         to: '/admin/requests',
         badge: pendingRequestsCount.value,
       },
-      { label: 'Services', to: '/admin/services' },
+      { label: 'Tracking', to: '/admin/documents' },
     ],
   },
   {

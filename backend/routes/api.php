@@ -8,6 +8,7 @@ use App\Http\Controllers\HouseholdController;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\Admin\AppointmentAdminController;
 use App\Http\Controllers\Api\Admin\BarangaySettingController;
+use App\Http\Controllers\Api\Admin\CensusReportController;
 use App\Http\Controllers\Api\Admin\DocumentRequestAdminController;
 use App\Http\Controllers\Api\Admin\DocumentTypeAdminController;
 use App\Http\Controllers\Api\Admin\ReportsAdminController;
@@ -159,6 +160,8 @@ Route::middleware('auth:sanctum')->group(function () {
 
         Route::get('reports', [ReportsAdminController::class, 'index']);
         Route::get('reports/demographics', DemographicsReportController::class);
+        Route::get('reports/census/export', [CensusReportController::class, 'export']);
+        Route::get('reports/census', [CensusReportController::class, 'index']);
         Route::prefix('reports/appointments')->group(function () {
             Route::get('/summary', [AppointmentReportController::class, 'summary']);
             Route::get('/export', [AppointmentReportController::class, 'export']);
