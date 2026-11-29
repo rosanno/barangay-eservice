@@ -37,7 +37,7 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
 
-  // Already signed in → send them to their own area
+  // Signed-in users skip the login/register pages
   if (to.meta.guestOnly && auth.isAuthenticated) {
     return homeFor(auth.user)
   }
@@ -46,15 +46,10 @@ router.beforeEach((to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // Every matched route that declares `roles` must allow the user's role
-  if (auth.user && to.matched.some((r) => r.meta.roles && !r.meta.roles.includes(auth.user.role))) {
-    return homeFor(auth.user)
-  }
-
-  // Existing admin-shell rule
-  if (to.meta.requiresAdmin && !auth.isAdmin) {
-    return homeFor(auth.user)
-  }
+  // Any matched route that declares `roles` must include the user's role.
+  // (Child routes can narrow their parent: /admin allows staff, /admin/settings does not.)
+  const blocked = to.matched.some((r) => r.meta.roles && !r.meta.roles.includes(auth.user?.role))
+  if (blocked) return homeFor(auth.user)
 })
 
 const app = createApp(App)

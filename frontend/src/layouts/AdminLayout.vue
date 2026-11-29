@@ -348,7 +348,8 @@ onMounted(() => {
 })
 
 // ── Navigation ─────────────────────────────────────────────────────
-const navItems = computed(() => [
+// Items marked `adminOnly` are hidden from staff (office work stays visible to both roles).
+const allNavItems = computed(() => [
   { label: 'Dashboard', to: '/admin/dashboard', icon: 'mdi-view-dashboard-outline' },
   {
     label: 'Resident Management',
@@ -356,17 +357,17 @@ const navItems = computed(() => [
     children: [
       { label: 'Residents', to: '/admin/residents' },
       { label: 'Households', to: '/admin/households' },
-      { label: 'Puroks', to: '/admin/puroks' },
+      { label: 'Puroks', to: '/admin/puroks', adminOnly: true },
     ],
   },
   {
     label: 'Census Management',
     icon: 'mdi-clipboard-list-outline',
     children: [
-      { label: 'Census Campaigns', to: '/admin/census/campaigns' },
-      { label: 'Household Surveys', to: '/admin/census/surveys' },
-      { label: 'Enumerator Assignments', to: '/admin/census/enumerators' },
-      { label: 'Census Verification', to: '/admin/census/verification' },
+      { label: 'Census Campaigns', to: '/admin/census/campaigns', adminOnly: true },
+      // Everyone (enumerators + office staff) collects surveys here; it opens in the staff layout.
+      { label: 'Household Surveys', to: '/staff/census-surveys' },
+      { label: 'Census Verification', to: '/admin/census/verification', adminOnly: true },
     ],
   },
   {
@@ -400,8 +401,19 @@ const navItems = computed(() => [
     ],
   },
   { label: 'AI Assistant', to: '/admin/assistant', icon: 'mdi-robot-outline' },
-  { label: 'Settings', to: '/admin/settings', icon: 'mdi-cog-outline' },
+  { label: 'Settings', to: '/admin/settings', icon: 'mdi-cog-outline', adminOnly: true },
 ])
+
+// Role-filtered nav that the template renders
+const isAdmin = computed(() => authStore.user?.role === 'admin')
+const visible = (item) => !item.adminOnly || isAdmin.value
+
+const navItems = computed(() =>
+  allNavItems.value
+    .filter(visible)
+    .map((item) => (item.children ? { ...item, children: item.children.filter(visible) } : item))
+    .filter((item) => !item.children || item.children.length), // drop groups left empty
+)
 
 // Open the group that contains the current page
 const openedGroups = ref([])
@@ -441,8 +453,6 @@ const pageMeta = {
   '/admin/households': ['Households', 'Manage households'],
   '/admin/puroks': ['Puroks', 'Manage puroks'],
   '/admin/census/campaigns': ['Census Campaigns', 'Plan and manage census campaigns'],
-  '/admin/census/surveys': ['Household Surveys', 'Review household survey responses'],
-  '/admin/census/enumerators': ['Enumerator Assignments', 'Assign enumerators to areas'],
   '/admin/census/verification': ['Census Verification', 'Verify submitted census data'],
   '/admin/reports/demographics': ['Demographic Statistics', 'Population breakdown'],
   '/admin/reports/households': ['Household Statistics', 'Household figures'],

@@ -25,7 +25,9 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
     {
         return [
             function (Request $request, Closure $next) {
-                abort_unless(in_array($request->user()?->role, ['staff', 'admin'], true), 403, 'Staff access only.');
+                $role = $request->user()?->role;
+                $role = $role instanceof \BackedEnum ? $role->value : $role; // enum-safe
+                abort_unless(in_array($role, ['staff', 'admin'], true), 403, 'Staff access only.');
                 return $next($request);
             },
         ];
@@ -36,7 +38,8 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
     // ASSUMPTION: admins verify surveys. Swap for your RBAC check.
     private function isVerifier(Request $r): bool
     {
-        return $r->user()->role === 'admin';
+        $role = $r->user()->role;
+        return ($role instanceof \BackedEnum ? $role->value : $role) === 'admin';
     }
 
     private function canView(Request $r, S $s): bool
