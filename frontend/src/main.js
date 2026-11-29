@@ -8,6 +8,7 @@ import './assets/styles/auth.css'
 import '@/styles/document-request-tokens.css'
 
 import App from './App.vue'
+import { homeFor } from '@/utils/roleHome'
 import { authRoutes } from './router/auth-routes'
 import { adminRoutes } from './router/admin-routes'
 import { documentRoutes } from './router/document-routes.js'
@@ -33,22 +34,27 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to, from, next) => {
+router.beforeEach((to) => {
   const auth = useAuthStore()
 
+  // Already signed in → send them to their own area
   if (to.meta.guestOnly && auth.isAuthenticated) {
-    return next('/dashboard')
+    return homeFor(auth.user)
   }
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
-    return next('/login')
+    return { path: '/login', query: { redirect: to.fullPath } }
   }
 
+  // Every matched route that declares `roles` must allow the user's role
+  if (auth.user && to.matched.some((r) => r.meta.roles && !r.meta.roles.includes(auth.user.role))) {
+    return homeFor(auth.user)
+  }
+
+  // Existing admin-shell rule
   if (to.meta.requiresAdmin && !auth.isAdmin) {
-    return next('/dashboard')
+    return homeFor(auth.user)
   }
-
-  next()
 })
 
 const app = createApp(App)
