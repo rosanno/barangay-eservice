@@ -230,7 +230,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
           variant="outlined"
           hide-details
           class="filter-input"
-          style="width: 150px"
+          style="width: 170px"
           :menu-props="{ contentClass: 'filter-select-menu' }"
         />
         <v-select
@@ -242,7 +242,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
           variant="outlined"
           hide-details
           class="filter-input"
-          style="width: 160px"
+          style="width: 170px"
           :menu-props="{ contentClass: 'filter-select-menu' }"
         />
         <v-btn
@@ -281,7 +281,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
           </thead>
           <tbody :class="{ dim: loading && items.length }">
             <tr v-for="row in items" :key="row.id" class="table-row">
-              <td style="padding: 12px 8px">
+              <td style="padding: 12px 5px">
                 <div class="d-flex align-center ga-2">
                   <v-avatar size="26" :style="avatarStyle(row.name)">
                     <span style="font-size: 10px; font-weight: 600">{{ initials(row.name) }}</span>
@@ -311,21 +311,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
 
               <td class="actions-cell">
                 <div class="row-actions">
-                  <v-tooltip text="Edit account" location="top">
-                    <template #activator="{ props }">
-                      <v-btn
-                        v-bind="props"
-                        icon="mdi-pencil-outline"
-                        variant="text"
-                        density="comfortable"
-                        class="action-btn"
-                        :aria-label="`Edit ${row.name}`"
-                        @click="openEdit(row)"
-                      />
-                    </template>
-                  </v-tooltip>
-
-                  <v-menu v-if="!row.is_self">
+                  <v-menu>
                     <template #activator="{ props }">
                       <v-btn
                         v-bind="props"
@@ -337,21 +323,23 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
                       />
                     </template>
                     <v-list density="compact">
-                      <v-list-item prepend-icon="mdi-lock-reset" title="Reset password" @click="askConfirm('reset', row)" />
-                      <v-list-item v-if="row.is_active" prepend-icon="mdi-account-off-outline" title="Deactivate" @click="askConfirm('deactivate', row)" />
-                      <v-list-item v-else prepend-icon="mdi-account-check-outline" title="Reactivate" @click="askConfirm('activate', row)" />
-                      <v-divider />
-                      <v-list-item prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="askConfirm('delete', row)" />
+                      <v-list-item prepend-icon="mdi-pencil-outline" title="Edit account" @click="openEdit(row)" />
+                      <template v-if="!row.is_self">
+                        <v-list-item prepend-icon="mdi-lock-reset" title="Reset password" @click="askConfirm('reset', row)" />
+                        <v-list-item v-if="row.is_active" prepend-icon="mdi-account-off-outline" title="Deactivate" @click="askConfirm('deactivate', row)" />
+                        <v-list-item v-else prepend-icon="mdi-account-check-outline" title="Reactivate" @click="askConfirm('activate', row)" />
+                        <v-divider />
+                        <v-list-item prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="askConfirm('delete', row)" />
+                      </template>
                     </v-list>
                   </v-menu>
-                  <span v-else class="action-btn action-btn--spacer" />
                 </div>
               </td>
             </tr>
           </tbody>
         </v-table>
 
-        <div v-if="lastPage > 1" class="d-flex align-center justify-space-between py-4">
+        <div v-if="lastPage > 1" class="d-flex flex-wrap align-center justify-center ga-3 py-4">
           <span style="font-size: 11px; color: #999">{{ rangeText }}</span>
           <v-pagination
             v-model="page"
@@ -365,7 +353,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
     </v-card>
 
     <!-- ─── Add / edit ───────────────────────────────────────────── -->
-    <v-dialog v-model="formOpen" max-width="520" persistent>
+    <v-dialog v-model="formOpen" max-width="420" persistent>
       <v-card>
         <v-card-title style="font-size: 15px">{{ isEditing ? 'Edit account' : 'Add account' }}</v-card-title>
         <v-card-text>
@@ -436,7 +424,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
     </v-dialog>
 
     <!-- ─── Confirm ──────────────────────────────────────────────── -->
-    <v-dialog v-model="confirm.open" max-width="440">
+    <v-dialog v-model="confirm.open" max-width="420">
       <v-card>
         <v-card-title style="font-size: 15px">{{ confirm.title }}</v-card-title>
         <v-card-text style="font-size: 13px; color: #555">{{ confirm.body }}</v-card-text>
@@ -449,7 +437,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
     </v-dialog>
 
     <!-- ─── One-time temporary password ─────────────────────────── -->
-    <v-dialog v-model="creds.open" max-width="460" persistent>
+    <v-dialog v-model="creds.open" max-width="420" persistent>
       <v-card>
         <v-card-title style="font-size: 15px">Temporary password for {{ creds.name }}</v-card-title>
         <v-card-text>
@@ -478,6 +466,52 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
 </template>
 
 <style scoped src="./DashboardCss.css"></style>
+<style scoped src="./StaffadminsCss.css"></style>
+<style scoped src="./RequestsCss.css"></style>
 
-<style scoped src="./StaffadminsCss.css">
+<style scoped>
+/* ── Row layout ── */
+.table-row td {
+  vertical-align: middle;
+  border-bottom: 1px solid #f2f2f2;
+}
+.table-row:last-child td {
+  border-bottom: none;
+}
+.table-row:hover {
+  background: #fafbfc;
+}
+
+/* ── Action buttons ── */
+.table-head--actions {
+  width: 84px;
+}
+.actions-cell {
+  padding: 8px 5px;
+  width: 84px;
+}
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #8a8f98;
+  transition: background 0.15s, color 0.15s;
+}
+.action-btn :deep(.v-icon) {
+  font-size: 18px;
+}
+.action-btn:hover {
+  background: #f1f3f7;
+  color: #0f1e3d;
+}
+.action-btn--spacer {
+  display: inline-block;
+  pointer-events: none;
+}
 </style>

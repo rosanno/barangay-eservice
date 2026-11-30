@@ -389,6 +389,11 @@ const allNavItems = computed(() => [
     badge: todaysAppointmentsCount.value,
   },
   {
+    label: 'Accounts',
+    to: '/admin/users',
+    icon: 'mdi-account-group-outline',
+  },
+  {
     label: 'Reports & Statistics',
     icon: 'mdi-chart-bar',
     children: [
