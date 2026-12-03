@@ -8,6 +8,7 @@ use App\Models\CensusCampaignHousehold;
 use App\Models\Household;
 use App\Models\HouseholdSurvey as S;
 use App\Models\Resident; // ASSUMPTION: your existing residents model
+use App\Support\Permissions;
 use Carbon\Carbon;
 use Closure;
 use Illuminate\Routing\Controllers\HasMiddleware;
@@ -20,14 +21,16 @@ use Illuminate\Validation\ValidationException;
 
 class HouseholdSurveyController extends Controller implements HasMiddleware
 {
-    /** Only staff and admins may use the survey endpoints. */
+    /** Anyone who can collect or verify surveys may use these endpoints (see config/permissions.php). */
     public static function middleware(): array
     {
         return [
             function (Request $request, Closure $next) {
-                $role = $request->user()?->role;
-                $role = $role instanceof \BackedEnum ? $role->value : $role; // enum-safe
-                abort_unless(in_array($role, ['staff', 'admin'], true), 403, 'Staff access only.');
+                abort_unless(
+                    $request->user() && Permissions::can($request->user(), 'census.surveys.collect', 'census.surveys.verify'),
+                    403,
+                    'You do not have access to household surveys.'
+                );
                 return $next($request);
             },
         ];
@@ -35,11 +38,9 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
 
     /* ---------- helpers ---------- */
 
-    // ASSUMPTION: admins verify surveys. Swap for your RBAC check.
     private function isVerifier(Request $r): bool
     {
-        $role = $r->user()->role;
-        return ($role instanceof \BackedEnum ? $role->value : $role) === 'admin';
+        return Permissions::can($r->user(), 'census.surveys.verify');
     }
 
     private function canView(Request $r, S $s): bool
@@ -151,16 +152,10 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
             ->when(!$verifier, fn($q) => $q->whereHas('campaign.enumerators', fn($e) => $e->where('users.id', $user->id)))
             ->when($request->campaign_id, fn($q, $v) => $q->where('census_campaign_id', $v))
             ->when($request->purok, fn($q, $v) => $q->whereHas('household', fn($h) => $h->where('purok', $v)))
-            ->when($request->filled('status'), function ($q) use ($request) {
-                $status = $request->input('status');
-
-                if ($status === 'not_started') {
-                    $q->whereDoesntHave('survey');
-                } else {
-                    $q->whereHas('survey', function ($s) use ($status) {
-                        $s->where('status', $status);
-                    });
-                }
+            ->when($request->status, function ($q, $v) {
+                $v === 'not_started'
+                    ? $q->whereDoesntHave('survey')
+                    : $q->whereHas('survey', fn($s) => $s->where('status', $v));
             })
             ->when($request->search, function ($q, $v) {
                 $q->where(fn($w) => $w
@@ -422,7 +417,7 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
 
         DB::transaction(function () use ($survey, $data, $request) {
             $survey->verified_by = $request->user()->id;
-            $survey->verified_at = Carbon::parse(now()->toDateTimeString());
+            $survey->verified_at = now();
             $survey->verification_notes = $data['notes'] ?? null;
 
             if ($data['action'] === 'approve') {

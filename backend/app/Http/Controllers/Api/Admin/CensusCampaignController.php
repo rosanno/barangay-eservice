@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CensusCampaign;
 use App\Models\Household;
 use App\Models\User;
+use App\Support\Permissions;
 use Illuminate\Support\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -105,11 +106,15 @@ class CensusCampaignController extends Controller
     /** Puroks + staff used by the create/edit form. */
     public function options()
     {
+        $enumerators = User::where('role', '!=', 'resident')->orderBy('name')->get(['id', 'name', 'role'])
+            ->filter(fn($u) => Permissions::can($u, 'census.surveys.collect'))
+            ->map(fn($u) => ['id' => $u->id, 'name' => $u->name])
+            ->values();
+
         return response()->json([
             'data' => [
                 'puroks' => Household::whereNotNull('purok')->distinct()->orderBy('purok')->pluck('purok'),
-                // Adjust the role filter to match your RBAC setup
-                'enumerators' => User::whereIn('role', ['staff', 'admin'])->orderBy('name')->get(['id', 'name']),
+                'enumerators' => $enumerators,
             ]
         ]);
     }

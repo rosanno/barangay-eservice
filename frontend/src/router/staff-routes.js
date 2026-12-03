@@ -1,18 +1,21 @@
+// src/router/staff-routes.js — household survey pages (enumerators and verifiers)
+const SURVEY = ['census.surveys.collect', 'census.surveys.verify'] // any one of these
+
 export const staffRoutes = [
   {
     path: '/staff',
     component: () => import('@/layouts/StaffLayout.vue'),
-    meta: { requiresAuth: true, roles: ['staff', 'admin'] },
-    redirect: '/staff/census-surveys',
+    meta: { requiresAuth: true, permissions: SURVEY },
+    redirect: '/staff/household-surveys',
     children: [
       {
-        path: 'census-surveys',
-        name: 'staff-census-surveys',
+        path: 'household-surveys',
+        name: 'staff-household-surveys',
         component: () => import('@/views/staff/HouseholdSurveyList.vue'),
       },
       {
-        path: 'census-surveys/:id(\\d+)',
-        name: 'staff-census-survey',
+        path: 'household-surveys/:id(\\d+)',
+        name: 'staff-household-survey',
         component: () => import('@/views/staff/HouseholdSurveyForm.vue'),
       },
     ],

@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\AppointmentReportController;
 use App\Http\Controllers\Api\Admin\CensusCampaignController;
+use App\Http\Controllers\Api\Admin\CensusReportController;
 use App\Http\Controllers\Api\Admin\DemographicsReportController;
 use App\Http\Controllers\Api\Admin\HouseholdAdminController;
 use App\Http\Controllers\Api\Admin\HouseholdStatisticsController;
@@ -9,12 +10,12 @@ use App\Http\Controllers\HouseholdController;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\Admin\AppointmentAdminController;
 use App\Http\Controllers\Api\Admin\BarangaySettingController;
-use App\Http\Controllers\Api\Admin\CensusReportController;
 use App\Http\Controllers\Api\Admin\DocumentRequestAdminController;
 use App\Http\Controllers\Api\Admin\DocumentTypeAdminController;
 use App\Http\Controllers\Api\Admin\ReportsAdminController;
 use App\Http\Controllers\Api\Admin\ResidentAdminController;
 use App\Http\Controllers\Api\Admin\ResidentLookupController;
+use App\Http\Controllers\Api\Admin\UserAccountController;
 use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AppointmentController;
@@ -27,7 +28,8 @@ use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProfileController;
 use App\Http\Controllers\Api\VerifyController;
 use App\Http\Controllers\Api\Admin\PurokController;
-use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\EnsurePermission as Can;
+use App\Support\Permissions;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -58,6 +60,9 @@ Route::middleware('auth:sanctum')->group(function () {
 
         return response()->noContent();
     });
+
+    // What the signed-in user may do (drives the menu and route guards in the frontend)
+    Route::get('/me/permissions', fn(Request $request) => response()->json(['data' => Permissions::forUser($request->user())]));
 
     Route::post('/ai/chat', [AiController::class, 'chat'])->middleware('throttle:20,1');
 
@@ -107,9 +112,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/', [HouseholdController::class, 'update']);
     });
 
-    // Household Survey (census data collection) — used by enumerators (staff)
-    // and verifiers (admin). Role access is enforced inside the controller
-    // via HasMiddleware, so residents get a 403.
+    // Household Survey (census data collection) — access is enforced inside the controller:
+    // census.surveys.collect (enumerators) or census.surveys.verify (verifiers).
     Route::prefix('household-surveys')->group(function () {
         Route::get('/options', [HouseholdSurveyController::class, 'options']);
         Route::get('/residents', [HouseholdSurveyController::class, 'residents']);
@@ -124,87 +128,85 @@ Route::middleware('auth:sanctum')->group(function () {
 
     /*
     |----------------------------------------------------------------------
-    | Office routes — admin AND staff (day-to-day barangay work)
-    | Uses the middleware class directly, so no alias is needed in bootstrap/app.php.
+    | Back-office routes — every route names the permission it needs.
+    | Who has which permission: config/permissions.php
     |----------------------------------------------------------------------
     */
-    Route::middleware(EnsureRole::class . ':admin,staff')->prefix('admin')->group(function () {
+    Route::prefix('admin')->group(function () {
+
+        // Document requests
         Route::prefix('document-requests')->group(function () {
-            Route::get('/', [DocumentRequestAdminController::class, 'index']);
-            Route::post('/', [DocumentRequestAdminController::class, 'store']);
-            Route::get('/{documentRequest}', [DocumentRequestAdminController::class, 'show']);
-            Route::patch('/{documentRequest}/status', [DocumentRequestAdminController::class, 'updateStatus']);
+            Route::get('/', [DocumentRequestAdminController::class, 'index'])->middleware(Can::for('documents.view'));
+            Route::post('/', [DocumentRequestAdminController::class, 'store'])->middleware(Can::for('documents.create'));
+            Route::get('/{documentRequest}', [DocumentRequestAdminController::class, 'show'])->middleware(Can::for('documents.view'));
+            Route::patch('/{documentRequest}/status', [DocumentRequestAdminController::class, 'updateStatus'])->middleware(Can::for('documents.approve'));
         });
 
-        Route::get('residents', [ResidentAdminController::class, 'index']);
-        Route::get('residents/lookup', [ResidentLookupController::class, 'index']);
-        Route::post('residents', [ResidentAdminController::class, 'store']);
+        Route::get('document-types', [DocumentTypeAdminController::class, 'index'])->middleware(Can::for('documents.view'));
+        Route::post('document-types', [DocumentTypeAdminController::class, 'store'])->middleware(Can::for('settings.manage'));
+        Route::patch('document-types/{documentType}', [DocumentTypeAdminController::class, 'update'])->middleware(Can::for('settings.manage'));
 
+        // Residents
+        Route::get('residents', [ResidentAdminController::class, 'index'])->middleware(Can::for('residents.view'));
+        Route::get('residents/lookup', [ResidentLookupController::class, 'index'])->middleware(Can::for('residents.view'));
+        Route::post('residents', [ResidentAdminController::class, 'store'])->middleware(Can::for('residents.create'));
+
+        // Appointments
         Route::prefix('appointments')->group(function () {
-            Route::get('/', [AppointmentAdminController::class, 'index']);
-            Route::patch('/{appointment}/status', [AppointmentAdminController::class, 'updateStatus']);
+            Route::get('/', [AppointmentAdminController::class, 'index'])->middleware(Can::for('appointments.view'));
+            Route::patch('/{appointment}/status', [AppointmentAdminController::class, 'updateStatus'])->middleware(Can::for('appointments.manage'));
         });
 
-        Route::get('document-types', [DocumentTypeAdminController::class, 'index']);
-
+        // Households and puroks
         Route::prefix('households')->group(function () {
-            Route::get('/stats', [HouseholdAdminController::class, 'stats']);
-            Route::get('/export', [HouseholdAdminController::class, 'export']);
-            Route::get('/', [HouseholdAdminController::class, 'index']);
-            Route::get('/{household}', [HouseholdAdminController::class, 'show'])->whereNumber('household');
-            Route::patch('/{household}/status', [HouseholdAdminController::class, 'updateStatus'])->whereNumber('household');
+            Route::get('/stats', [HouseholdAdminController::class, 'stats'])->middleware(Can::for('households.view'));
+            Route::get('/export', [HouseholdAdminController::class, 'export'])->middleware(Can::for('reports.export'));
+            Route::get('/', [HouseholdAdminController::class, 'index'])->middleware(Can::for('households.view'));
+            Route::get('/{household}', [HouseholdAdminController::class, 'show'])->whereNumber('household')->middleware(Can::for('households.view'));
+            Route::patch('/{household}/status', [HouseholdAdminController::class, 'updateStatus'])->whereNumber('household')->middleware(Can::for('households.manage'));
+            Route::delete('/{household}', [HouseholdAdminController::class, 'destroy'])->whereNumber('household')->middleware(Can::for('households.delete'));
         });
 
-        // Puroks are reference data staff need for forms; only admins may change them (below)
         Route::apiResource('puroks', PurokController::class)->only(['index', 'show'])
-            ->parameters(['puroks' => 'purok:uuid']);
-
-        Route::get('reports', [ReportsAdminController::class, 'index']);
-        Route::get('reports/demographics', DemographicsReportController::class);
-        Route::get('reports/households/export', [HouseholdStatisticsController::class, 'export']);
-        Route::get('reports/households', [HouseholdStatisticsController::class, 'index']);
-        Route::get('reports/census/export', [CensusReportController::class, 'export']);
-        Route::get('reports/census', [CensusReportController::class, 'index']);
-        Route::prefix('reports/appointments')->group(function () {
-            Route::get('/summary', [AppointmentReportController::class, 'summary']);
-            Route::get('/export', [AppointmentReportController::class, 'export']);
-            Route::get('/', [AppointmentReportController::class, 'index']);
-        });
-    });
-
-    /*
-    |----------------------------------------------------------------------
-    | Admin-only routes
-    |----------------------------------------------------------------------
-    */
-    Route::middleware('admin')->prefix('admin')->group(function () {
-        Route::post('/ai/translate', [AiController::class, 'translate'])->middleware('throttle:30,1');
-
-        Route::get('/users', [AdminUserController::class, 'index']);
-        Route::post('/users', [AdminUserController::class, 'store']);
-        Route::get('/users/{user}', [AdminUserController::class, 'show']);
-        Route::put('/users/{user}', [AdminUserController::class, 'update']);
-        Route::patch('/users/{user}/status', [AdminUserController::class, 'updateStatus']);
-        Route::post('/users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
-        Route::delete('/users/{user}', [AdminUserController::class, 'destroy']);
-
-        Route::get('settings', [BarangaySettingController::class, 'show']);
-        Route::put('settings', [BarangaySettingController::class, 'update']);
-
-        Route::post('document-types', [DocumentTypeAdminController::class, 'store']);
-        Route::patch('document-types/{documentType}', [DocumentTypeAdminController::class, 'update']);
-
-        Route::delete('households/{household}', [HouseholdAdminController::class, 'destroy'])->whereNumber('household');
-
+            ->parameters(['puroks' => 'purok:uuid'])->middleware(Can::for('households.view'));
         Route::apiResource('puroks', PurokController::class)->except(['index', 'show'])
-            ->parameters(['puroks' => 'purok:uuid']);
+            ->parameters(['puroks' => 'purok:uuid'])->middleware(Can::for('puroks.manage'));
 
-        // Survey verification queue (review/approve/return reuse the shared /household-surveys endpoints)
-        Route::get('household-surveys/verification', [HouseholdSurveyController::class, 'queue']);
+        // Reports
+        Route::get('reports', [ReportsAdminController::class, 'index'])->middleware(Can::for('reports.view'));
+        Route::get('reports/demographics', DemographicsReportController::class)->middleware(Can::for('reports.view'));
+        Route::get('reports/households/export', [HouseholdStatisticsController::class, 'export'])->middleware(Can::for('reports.export'));
+        Route::get('reports/households', [HouseholdStatisticsController::class, 'index'])->middleware(Can::for('reports.view'));
+        Route::get('reports/census/export', [CensusReportController::class, 'export'])->middleware(Can::for('reports.export'));
+        Route::get('reports/census', [CensusReportController::class, 'index'])->middleware(Can::for('reports.view'));
+        Route::prefix('reports/appointments')->group(function () {
+            Route::get('/summary', [AppointmentReportController::class, 'summary'])->middleware(Can::for('reports.view'));
+            Route::get('/export', [AppointmentReportController::class, 'export'])->middleware(Can::for('reports.export'));
+            Route::get('/', [AppointmentReportController::class, 'index'])->middleware(Can::for('reports.view'));
+        });
 
-        Route::get('census-campaigns/options', [CensusCampaignController::class, 'options']);
+        // Census
+        Route::get('household-surveys/verification', [HouseholdSurveyController::class, 'queue'])->middleware(Can::for('census.surveys.verify'));
+        Route::get('census-campaigns/options', [CensusCampaignController::class, 'options'])->middleware(Can::for('census.campaigns.manage'));
         Route::apiResource('census-campaigns', CensusCampaignController::class)
-            ->parameters(['census-campaigns' => 'campaign']);
-        Route::patch('census-campaigns/{campaign}/status', [CensusCampaignController::class, 'updateStatus']);
+            ->parameters(['census-campaigns' => 'campaign'])->middleware(Can::for('census.campaigns.manage'));
+        Route::patch('census-campaigns/{campaign}/status', [CensusCampaignController::class, 'updateStatus'])->middleware(Can::for('census.campaigns.manage'));
+
+        // User accounts
+        Route::middleware(Can::for('users.manage'))->group(function () {
+            Route::get('users/meta', [UserAccountController::class, 'meta']); // before users/{user}
+            Route::get('users', [UserAccountController::class, 'index']);
+            Route::post('users', [UserAccountController::class, 'store']);
+            Route::get('users/{user}', [UserAccountController::class, 'show']);
+            Route::put('users/{user}', [UserAccountController::class, 'update']);
+            Route::patch('users/{user}/status', [AdminUserController::class, 'updateStatus']);
+            Route::post('users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
+            Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
+        });
+
+        // System
+        Route::get('settings', [BarangaySettingController::class, 'show'])->middleware(Can::for('settings.manage'));
+        Route::put('settings', [BarangaySettingController::class, 'update'])->middleware(Can::for('settings.manage'));
+        Route::post('/ai/translate', [AiController::class, 'translate'])->middleware(['throttle:30,1', Can::for('settings.manage')]);
     });
 });
