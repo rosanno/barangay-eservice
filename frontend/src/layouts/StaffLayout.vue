@@ -6,7 +6,7 @@ const router = useRouter()
 const auth = useAuthStore()
 
 const links = [
-  { title: 'Household Survey', icon: 'mdi-clipboard-list-outline', to: '/staff/census-surveys' },
+  { title: 'Household Survey', icon: 'mdi-clipboard-list-outline', to: '/staff/household-surveys' },
 ]
 
 async function logout() {

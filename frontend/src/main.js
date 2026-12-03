@@ -34,7 +34,7 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
   // Signed-in users skip the login/register pages
@@ -46,10 +46,22 @@ router.beforeEach((to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // Any matched route that declares `roles` must include the user's role.
-  // (Child routes can narrow their parent: /admin allows staff, /admin/settings does not.)
-  const blocked = to.matched.some((r) => r.meta.roles && !r.meta.roles.includes(auth.user?.role))
-  if (blocked) return homeFor(auth.user)
+  // A session saved before permissions existed has none cached — fetch them once.
+  if (auth.isAuthenticated && auth.user && !auth.user.permissions) {
+    try {
+      await auth.loadPermissions()
+    } catch {
+      return '/login'
+    }
+  }
+
+  // Any matched route that declares `permissions` needs ANY one of them.
+  // (Child routes can be stricter than their parent: /admin is open to all staff roles, /admin/users is not.)
+  const blocked = to.matched.some((r) => r.meta.permissions && !auth.can(...r.meta.permissions))
+  if (blocked) {
+    const home = homeFor(auth.user)
+    return to.path === home ? false : home // never redirect to where we already are
+  }
 })
 
 const app = createApp(App)

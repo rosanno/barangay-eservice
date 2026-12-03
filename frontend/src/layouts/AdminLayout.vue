@@ -138,6 +138,7 @@
 
       <!-- New request shortcut -->
       <v-btn
+        v-if="authStore.can('documents.create')"
         variant="outlined"
         size="small"
         class="mr-2"
@@ -348,26 +349,27 @@ onMounted(() => {
 })
 
 // ── Navigation ─────────────────────────────────────────────────────
-// Items marked `adminOnly` are hidden from staff (office work stays visible to both roles).
+// Each entry names the permission(s) that reveal it (any one is enough).
+// Who has which permission: backend config/permissions.php
 const allNavItems = computed(() => [
-  { label: 'Dashboard', to: '/admin/dashboard', icon: 'mdi-view-dashboard-outline' },
+  { label: 'Dashboard', to: '/admin/dashboard', icon: 'mdi-view-dashboard-outline', permission: 'dashboard.view' },
   {
     label: 'Resident Management',
     icon: 'mdi-account-group-outline',
     children: [
-      { label: 'Residents', to: '/admin/residents' },
-      { label: 'Households', to: '/admin/households' },
-      { label: 'Puroks', to: '/admin/puroks', adminOnly: true },
+      { label: 'Residents', to: '/admin/residents', permission: 'residents.view' },
+      { label: 'Households', to: '/admin/households', permission: 'households.view' },
+      { label: 'Puroks', to: '/admin/puroks', permission: 'puroks.manage' },
     ],
   },
   {
     label: 'Census Management',
     icon: 'mdi-clipboard-list-outline',
     children: [
-      { label: 'Census Campaigns', to: '/admin/census/campaigns', adminOnly: true },
-      // Everyone (enumerators + office staff) collects surveys here; it opens in the staff layout.
-      { label: 'Household Surveys', to: '/staff/census-surveys' },
-      { label: 'Census Verification', to: '/admin/census/verification', adminOnly: true },
+      { label: 'Census Campaigns', to: '/admin/census/campaigns', permission: 'census.campaigns.manage' },
+      // Opens in the staff layout; shown to anyone who can collect or verify surveys.
+      { label: 'Household Surveys', to: '/staff/household-surveys', permission: ['census.surveys.collect', 'census.surveys.verify'] },
+      { label: 'Census Verification', to: '/admin/census/verification', permission: 'census.surveys.verify' },
     ],
   },
   {
@@ -378,6 +380,7 @@ const allNavItems = computed(() => [
         label: 'Document Requests',
         to: '/admin/requests',
         badge: pendingRequestsCount.value,
+        permission: 'documents.view',
       },
       { label: 'Tracking', to: '/admin/documents' },
     ],
@@ -387,31 +390,27 @@ const allNavItems = computed(() => [
     to: '/admin/appointments',
     icon: 'mdi-calendar-check-outline',
     badge: todaysAppointmentsCount.value,
-  },
-  {
-    label: 'Accounts',
-    to: '/admin/users',
-    icon: 'mdi-account-group-outline',
+    permission: 'appointments.view',
   },
   {
     label: 'Reports & Statistics',
     icon: 'mdi-chart-bar',
     children: [
-      { label: 'Demographic Statistics', to: '/admin/reports/demographics' },
-      { label: 'Household Statistics', to: '/admin/reports/households' },
-      { label: 'Census Reports', to: '/admin/reports/census' },
+      { label: 'Demographic Statistics', to: '/admin/reports/demographics', permission: 'reports.view' },
+      { label: 'Household Statistics', to: '/admin/reports/households', permission: 'reports.view' },
+      { label: 'Census Reports', to: '/admin/reports/census', permission: 'reports.view' },
       // FIX: was '/admin/reports', which is a prefix of every sibling above/below
-      { label: 'Document Request Reports', to: '/admin/reports/requests' },
-      { label: 'Appointment Reports', to: '/admin/reports/appointments' },
+      { label: 'Document Request Reports', to: '/admin/reports/requests', permission: 'reports.view' },
+      { label: 'Appointment Reports', to: '/admin/reports/appointments', permission: 'reports.view' },
     ],
   },
-  { label: 'AI Assistant', to: '/admin/assistant', icon: 'mdi-robot-outline' },
-  { label: 'Settings', to: '/admin/settings', icon: 'mdi-cog-outline', adminOnly: true },
+  { label: 'AI Assistant', to: '/admin/assistant', icon: 'mdi-robot-outline', permission: 'dashboard.view' },
+  { label: 'User Accounts', to: '/admin/users', icon: 'mdi-account-key-outline', permission: 'users.manage' },
+  { label: 'Settings', to: '/admin/settings', icon: 'mdi-cog-outline', permission: 'settings.manage' },
 ])
 
 // Role-filtered nav that the template renders
-const isAdmin = computed(() => authStore.user?.role === 'admin')
-const visible = (item) => !item.adminOnly || isAdmin.value
+const visible = (item) => !item.permission || authStore.can(...[].concat(item.permission))
 
 const navItems = computed(() =>
   allNavItems.value
@@ -465,7 +464,7 @@ const pageMeta = {
   '/admin/reports/requests': ['Document Request Reports', 'Request volume and turnaround'],
   '/admin/reports/appointments': ['Appointment Reports', 'Appointment activity'],
   '/admin/assistant': ['AI Assistant', 'Ask questions and get help'],
-  '/admin/users': ['Staff & Admins', 'Manage system users'],
+  '/admin/users': ['User Accounts', 'Create accounts and manage who can do what'],
   '/admin/settings': ['Settings', 'System configuration'],
 }
 

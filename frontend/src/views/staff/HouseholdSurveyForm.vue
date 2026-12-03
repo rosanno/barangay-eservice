@@ -14,7 +14,7 @@ const auth = useAuthStore()
 const { options, load: loadOptions, label } = useSurveyOptions()
 
 const id = route.params.id
-const backTo = route.meta.backTo ?? '/staff/census-surveys' // admin route sets its own
+const backTo = route.meta.backTo ?? '/staff/household-surveys' // admin route sets its own
 const survey = ref(null) // server copy (status, notes, etc.)
 const form = ref(null)   // editable copy
 const step = ref(1)
