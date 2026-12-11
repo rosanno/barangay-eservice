@@ -34,6 +34,8 @@ const router = createRouter({
   routes,
 })
 
+let permissionsRefreshed = false
+
 router.beforeEach(async (to) => {
   const auth = useAuthStore()
 
@@ -46,19 +48,30 @@ router.beforeEach(async (to) => {
     return { path: '/login', query: { redirect: to.fullPath } }
   }
 
-  // A session saved before permissions existed has none cached — fetch them once.
-  if (auth.isAuthenticated && auth.user && !auth.user.permissions) {
+  // Load permissions on the first navigation after a page load (and whenever none are cached), so a role
+  // change made in User Accounts takes effect on the person's next refresh instead of their next login.
+  if (auth.isAuthenticated && auth.user && (!auth.user.permissions || !permissionsRefreshed)) {
+    permissionsRefreshed = true
     try {
       await auth.loadPermissions()
     } catch {
-      return '/login'
+      if (!auth.user.permissions) return '/login'
     }
   }
 
-  // Any matched route that declares `permissions` needs ANY one of them.
-  // (Child routes can be stricter than their parent: /admin is open to all staff roles, /admin/users is not.)
-  const blocked = to.matched.some((r) => r.meta.permissions && !auth.can(...r.meta.permissions))
-  if (blocked) {
+  // 1) Routes that name their permissions (/admin/*, /staff/*): the account needs ANY one of them.
+  //    Child routes can be stricter than their parent.
+  const lacksPermission = to.matched.some((r) => r.meta.permissions && !auth.can(...r.meta.permissions))
+
+  // 2) Every other signed-in page is RESIDENT territory (My requests, Appointments, ...).
+  //    It needs the Resident role, so a staff or admin account only sees it if it was given that role.
+  //    A page that is meant for every signed-in account can opt out with  meta: { anyAuth: true }.
+  const needsAuth = to.matched.some((r) => r.meta.requiresAuth)
+  const named = to.matched.some((r) => r.meta.permissions)
+  const anyAuth = to.matched.some((r) => r.meta.anyAuth)
+  const lacksResident = needsAuth && !named && !anyAuth && !auth.can('resident.services')
+
+  if (lacksPermission || lacksResident) {
     const home = homeFor(auth.user)
     return to.path === home ? false : home // never redirect to where we already are
   }

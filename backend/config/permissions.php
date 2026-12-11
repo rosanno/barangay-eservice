@@ -8,6 +8,9 @@
 return [
 
     'permissions' => [
+        // Resident portal — document requests, appointments and household info for the person's own use
+        'resident.services' => ['label' => 'Use resident services', 'group' => 'Resident portal'],
+
         'dashboard.view' => ['label' => 'View dashboard', 'group' => 'General'],
 
         'residents.view' => ['label' => 'View residents', 'group' => 'Residents'],
@@ -219,6 +222,14 @@ return [
             ],
         ],
 
-        'resident' => ['label' => 'Resident', 'group' => 'Public', 'public' => true, 'permissions' => []],
+        // Resident = access to the resident portal. Combine it with any barangay role on ONE account
+        // (e.g. a resident who is also the Secretary). `public` means "not a back-office role".
+        'resident' => [
+            'label' => 'Resident',
+            'group' => 'Resident',
+            'public' => true,
+            'description' => 'Can use resident services: request documents, book appointments, view request status.',
+            'permissions' => ['resident.services'],
+        ],
     ],
 ];

@@ -5,15 +5,16 @@ namespace App\Models\Concerns;
 use App\Support\Permissions;
 
 /**
- * Add to App\Models\User:   use \App\Models\Concerns\HasPermissions;
- * Every serialized user (login response, /api/user) then carries a `permissions` array.
+ * OPTIONAL — add to App\Models\User:   use \App\Models\Concerns\HasPermissions;
+ * The app works without it (permissions are loaded from GET /api/me/permissions). With it,
+ * `roles` and `extra_permissions` read as arrays and every user payload carries `permissions`.
  */
 trait HasPermissions
 {
     public function initializeHasPermissions(): void
     {
         $this->append('permissions');
-        $this->mergeCasts(['extra_permissions' => 'array']);
+        $this->mergeCasts(['roles' => 'array', 'extra_permissions' => 'array']);
     }
 
     public function getPermissionsAttribute(): array

@@ -4,30 +4,28 @@ namespace App\Policies;
 
 use App\Models\DocumentRequest;
 use App\Models\User;
+use App\Support\Permissions;
 
 class DocumentRequestPolicy
 {
-    private function isStaffOrAdmin(User $user): bool
-    {
-        return in_array($user->role, ['admin', 'staff'], true);
-    }
-
     /**
-     * Staff/admin listing of ALL requests (used to also gate "sensitive" resource fields).
+     * Staff-side listing of ALL requests (also gates "sensitive" resource fields).
+     * Anyone who may view document requests: captain, secretary, treasurer, kagawad, staff, admin...
      */
     public function viewAny(User $user): bool
     {
-        return $this->isStaffOrAdmin($user);
+        return Permissions::can($user, 'documents.view');
     }
 
     public function view(User $user, DocumentRequest $documentRequest): bool
     {
-        return $user->id === $documentRequest->user_id || $this->isStaffOrAdmin($user);
+        return $user->id === $documentRequest->user_id
+            || Permissions::can($user, 'documents.view');
     }
 
     public function create(User $user): bool
     {
-        return true;
+        return true; // residents are gated by the resident.services route middleware; office staff by documents.create
     }
 
     public function cancel(User $user, DocumentRequest $documentRequest): bool
@@ -35,8 +33,9 @@ class DocumentRequestPolicy
         return $user->id === $documentRequest->user_id;
     }
 
+    /** Approve / process / release — captain, secretary, staff, admin, or anyone individually authorized. */
     public function updateStatus(User $user, DocumentRequest $documentRequest): bool
     {
-        return $this->isStaffOrAdmin($user);
+        return Permissions::can($user, 'documents.approve');
     }
 }

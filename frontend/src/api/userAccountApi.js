@@ -6,7 +6,10 @@ export const getAccounts = (params = {}) => api.get('/admin/users', { params }).
 export const createAccount = (payload) => api.post('/admin/users', payload).then((res) => res.data) // { data, temporary_password }
 export const updateAccount = (id, payload) => api.put(`/admin/users/${id}`, payload).then((res) => res.data.data)
 
-// Existing AdminUserController endpoints
-export const updateAccountStatus = (id, status) => api.patch(`/admin/users/${id}/status`, { status }).then((res) => res.data)
+// Status, password reset and delete
+export const updateAccountStatus = (id, isActive) => api.patch(`/admin/users/${id}/status`, { is_active: isActive }).then((res) => res.data)
 export const resetAccountPassword = (id) => api.post(`/admin/users/${id}/reset-password`).then((res) => res.data)
 export const deleteAccount = (id) => api.delete(`/admin/users/${id}`).then((res) => res.data)
+
+// Find resident profiles (and whether each already has an account) before linking
+export const lookupResidents = (q) => api.get('/admin/users/lookup', { params: { q } }).then((res) => res.data.data)

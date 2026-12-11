@@ -27,7 +27,7 @@ const toast = ref({ show: false, text: '', color: 'success' })
 
 const memberDialog = ref(false)
 const editingKey = ref(null)
-const isVerifier = computed(() => auth.user?.role === 'admin')
+const isVerifier = computed(() => auth.can('census.surveys.verify'))
 const editable = computed(() =>
   survey.value && ['draft', 'needs_revision'].includes(survey.value.status) && survey.value.enumerator_id === auth.user?.id)
 

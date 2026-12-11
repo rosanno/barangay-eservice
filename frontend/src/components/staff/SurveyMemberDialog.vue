@@ -103,10 +103,8 @@ function save() {
           <v-autocomplete v-else v-model:search="query" :items="found" :loading="searching" no-filter
             :item-title="(r) => `${r.last_name}, ${r.first_name} ${r.middle_name || ''}`.trim()"
             return-object clearable hide-no-data label="Search resident by name" variant="outlined"
+            :item-props="(r) => ({ subtitle: `Born ${r.birthdate || '—'}` })"
             density="comfortable" prepend-inner-icon="mdi-account-search" @update:model-value="pick">
-            <template #item="{ props: p, item }">
-              <v-list-item v-bind="p" :subtitle="`Born ${item.raw.birthdate || '—'}`" />
-            </template>
           </v-autocomplete>
         </template>
         <v-alert v-else type="info" variant="tonal" density="compact" class="mb-3">

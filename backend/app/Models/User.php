@@ -62,17 +62,18 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === 'admin';
+        return in_array('admin', \App\Support\Permissions::rolesOf($this), true);
     }
 
     public function isStaff(): bool
     {
-        return $this->role === 'staff';
+        $roles = \App\Support\Permissions::rolesOf($this);
+        return \App\Support\Permissions::isBackOffice($roles) && !in_array('admin', $roles, true);
     }
 
     public function isResident(): bool
     {
-        return $this->role === 'resident';
+        return \App\Support\Permissions::can($this, 'resident.services');
     }
 
     public function creator()

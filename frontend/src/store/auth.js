@@ -11,11 +11,15 @@ export const useAuthStore = defineStore('auth', {
     isAuthenticated: (state) => !!state.token,
     isAdmin: (state) => state.user?.role === 'admin',
     isStaff: (state) => state.user?.role === 'staff',
+    // One account, several hats: both can be true for the same person
+    isResident: (state) => !!state.user?.permissions?.includes('resident.services'),
+    isBackOffice: (state) => state.user?.role === 'admin' || !!state.user?.permissions?.includes('dashboard.view'),
 
     // Permissions come from the API (config/permissions.php) with the user object.
     // Usage: auth.can('documents.approve')  or  auth.can('census.surveys.collect', 'census.surveys.verify')  → any-of
     can: (state) => (...permissions) =>
-      state.user?.role === 'admin' || permissions.some((p) => state.user?.permissions?.includes(p)),
+      permissions.some((p) => state.user?.permissions?.includes(p)) ||
+      (state.user?.role === 'admin' && !state.user?.permissions && !permissions.includes('resident.services')),
   },
 
   actions: {
