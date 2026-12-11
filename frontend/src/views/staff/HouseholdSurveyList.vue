@@ -20,7 +20,7 @@ const starting = ref(null)
 const toast = ref({ show: false, text: '', color: 'error' })
 
 const statusItems = Object.entries(surveyStatusMeta).map(([value, m]) => ({ value, title: m.label }))
-const isVerifier = () => auth.user?.role === 'admin'
+const isVerifier = () => auth.can('census.surveys.verify')
 
 async function load() {
   loading.value = true
@@ -32,6 +32,7 @@ async function load() {
     rows.value = res.data
     total.value = res.total
   } catch {
+    rows.value = []
     toast.value = { show: true, text: 'Failed to load households.', color: 'error' }
   } finally {
     loading.value = false
@@ -47,7 +48,7 @@ onMounted(() => { loadOptions(); load() })
 function action(r) {
   const s = r.survey
   const mine = s && s.enumerator_id === auth.user?.id
-  if (!s) return r.campaign.status === 'active' ? { label: 'Start Survey', color: '#0B1F4B', variant: 'flat' } : null
+  if (!s) return r.campaign?.status === 'active' ? { label: 'Start Survey', color: '#0B1F4B', variant: 'flat' } : null
   if (mine && s.status === 'draft') return { label: 'Continue', color: '#0B1F4B', variant: 'flat' }
   if (mine && s.status === 'needs_revision') return { label: 'Revise', color: '#B91C1C', variant: 'flat' }
   if (isVerifier() && s.status === 'for_verification') return { label: 'Review', color: '#0B1F4B', variant: 'flat' }
@@ -100,11 +101,11 @@ async function open(r) {
           <tr v-else-if="!rows.length"><td colspan="6" class="text-center pa-8 text-medium-emphasis">No households found.</td></tr>
           <tr v-for="r in rows" v-else :key="r.id">
             <td>
-              <div class="font-weight-medium">{{ r.survey?.head_name || `Household ${r.household.household_number ?? ''}` }}</div>
-              <div class="text-caption text-medium-emphasis">#{{ r.household.household_number }} · {{ r.household.address }}</div>
+              <div class="font-weight-medium">{{ r.survey?.head_name || `Household ${r.household?.household_number ?? ''}` }}</div>
+              <div class="text-caption text-medium-emphasis">#{{ r.household?.household_number }} · {{ r.household?.address }}</div>
             </td>
-            <td>{{ r.household.purok }}</td>
-            <td>{{ r.campaign.name }}</td>
+            <td>{{ r.household?.purok }}</td>
+            <td>{{ r.campaign?.name }}</td>
             <td>{{ r.survey?.enumerator?.name || '—' }}</td>
             <td>
               <span class="px-3 py-1 rounded-pill text-caption font-weight-medium"

@@ -223,7 +223,7 @@
             </v-avatar>
           </div>
         </template>
-        <v-list density="compact" width="160" class="tight-menu">
+        <v-list density="compact" width="200" class="tight-menu">
           <v-list-item
             title="Profile"
             prepend-icon="mdi-account-outline"
@@ -348,11 +348,29 @@ onMounted(() => {
   loadNotifications() // populates the badge count on load, not just on open
 })
 
+// ── Resident pages (shown when the account is also a resident) ─────────
+// Same pages as the resident sidebar, minus the ones the office dashboard already has:
+// Dashboard, Profile and Settings stay as the office versions.
+// Paths come from src/router/resident-routes.js — add a line here when you add a resident page.
+const RESIDENT_NAV = [
+  { label: 'My requests', to: '/my-requests' },
+  { label: 'Track a request', to: '/documents/track' },
+  { label: 'Appointments', to: '/appointments' },
+  { label: 'My household', to: '/my-household' },
+]
+
 // ── Navigation ─────────────────────────────────────────────────────
 // Each entry names the permission(s) that reveal it (any one is enough).
 // Who has which permission: backend config/permissions.php
 const allNavItems = computed(() => [
   { label: 'Dashboard', to: '/admin/dashboard', icon: 'mdi-view-dashboard-outline', permission: 'dashboard.view' },
+  // One login, one dashboard: officials who are also residents see their resident pages right here
+  {
+    label: 'My Services',
+    icon: 'mdi-home-account',
+    permission: 'resident.services',
+    children: RESIDENT_NAV.map((i) => ({ ...i, permission: 'resident.services' })),
+  },
   {
     label: 'Resident Management',
     icon: 'mdi-account-group-outline',
@@ -382,7 +400,7 @@ const allNavItems = computed(() => [
         badge: pendingRequestsCount.value,
         permission: 'documents.view',
       },
-      { label: 'Tracking', to: '/admin/documents' },
+      { label: 'Services', to: '/admin/services', permission: 'documents.view' },
     ],
   },
   {
@@ -470,12 +488,15 @@ const pageMeta = {
 
 const pageTitle = computed(() => {
   const match = Object.entries(pageMeta).find(([key]) => route.path.startsWith(key))
-  return match?.[1][0] || 'Dashboard'
+  if (match) return match[1][0]
+  // Resident pages shown inside this layout use the title set on their own route
+  return route.meta?.title || 'Dashboard'
 })
 
 const pageSubtitle = computed(() => {
   const match = Object.entries(pageMeta).find(([key]) => route.path.startsWith(key))
-  return match?.[1][1] || ''
+  if (match) return match[1][1]
+  return route.meta?.subtitle || ''
 })
 
 const initials = computed(() => {

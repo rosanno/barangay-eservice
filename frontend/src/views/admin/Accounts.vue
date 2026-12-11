@@ -3,17 +3,18 @@
 import { ref, computed, watch, onMounted } from 'vue'
 import { useAuthStore } from '@/store/auth'
 import {
-  getAccountMeta, getAccounts, createAccount, updateAccount,
+  getAccountMeta, getAccounts, createAccount, updateAccount, lookupResidents,
   updateAccountStatus, resetAccountPassword, deleteAccount,
 } from '@/api/userAccountApi'
 
 const auth = useAuthStore()
 const tab = ref('accounts')
-const meta = ref({ roles: [], permissions: [] })
+const meta = ref({ roles: [], permissions: [], resident_link_required: false })
 const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
 const search = ref('')
+const type = ref('all') // all | backoffice | resident
 const roleFilter = ref(null)
 const toast = ref({ show: false, text: '', color: 'success' })
 const notify = (text, color = 'success') => (toast.value = { show: true, text, color })
@@ -23,18 +24,21 @@ const roleByKey = computed(() => Object.fromEntries(meta.value.roles.map((r) => 
 const permByKey = computed(() => Object.fromEntries(meta.value.permissions.map((p) => [p.key, p])))
 const grantable = computed(() => meta.value.permissions.filter((p) => p.grantable))
 const isAdmin = computed(() => auth.user?.role === 'admin')
+const groupColor = { 'System': 'error', 'Barangay officials': 'primary', 'Health workers': 'success', 'Office': 'secondary', 'Resident': 'default' }
 
-// Only a system administrator may hand out the administrator role
-const roleItems = computed(() =>
-  meta.value.roles.filter((r) => isAdmin.value || r.key !== 'admin').map((r) => ({ title: r.label, value: r.key, props: { subtitle: r.group } })))
-
-const groupColor = { 'System': 'error', 'Barangay officials': 'primary', 'Health workers': 'success', 'Office': 'secondary' }
+// Back-office roles an account can hold. Only a system administrator may hand out the administrator role.
+const officeRoleItems = computed(() => meta.value.roles
+  .filter((r) => !r.portal && (isAdmin.value || r.key !== 'admin'))
+  .map((r) => ({ title: r.label, value: r.key, props: { subtitle: r.group } })))
+const filterRoleItems = computed(() => meta.value.roles.map((r) => ({ title: r.label, value: r.key })))
 
 /* ---------- list ---------- */
 async function load() {
   loading.value = true
   try {
-    const res = await getAccounts({ search: search.value || undefined, role: roleFilter.value || undefined, per_page: 100 })
+    const res = await getAccounts({
+      type: type.value, search: search.value || undefined, role: roleFilter.value || undefined, per_page: 100,
+    })
     rows.value = res.data
     total.value = res.total
   } catch {
@@ -45,7 +49,7 @@ async function load() {
 }
 let t
 watch(search, () => { clearTimeout(t); t = setTimeout(load, 300) })
-watch(roleFilter, load)
+watch([type, roleFilter], load)
 onMounted(async () => {
   meta.value = await getAccountMeta().catch(() => meta.value)
   load()
@@ -55,39 +59,106 @@ onMounted(async () => {
 const dialog = ref(false)
 const editing = ref(null)
 const saving = ref(false)
-const form = ref({})
 const errors = ref({})
 const formError = ref('')
+const resident = ref(null)        // linked resident profile { id, name, number, purok }
+const duplicate = ref(null)       // a picked resident who already has an account
 
-const blank = () => ({ name: '', email: '', role: null, password: '', extra_permissions: [] })
+const blank = () => ({ name: '', email: '', isResident: true, officeRoles: [], password: '', extra_permissions: [] })
+const form = ref(blank())
 
-function openCreate() { editing.value = null; form.value = blank(); errors.value = {}; formError.value = ''; dialog.value = true }
+function openCreate() {
+  editing.value = null; form.value = blank(); resident.value = null; duplicate.value = null
+  errors.value = {}; formError.value = ''; dialog.value = true
+}
 function openEdit(u) {
   editing.value = u
-  form.value = { name: u.name, email: u.email, role: u.role, password: '', extra_permissions: [...u.extra_permissions] }
+  form.value = {
+    name: u.name, email: u.email, password: '',
+    isResident: u.roles.includes('resident'),
+    officeRoles: u.roles.filter((r) => !roleByKey.value[r]?.portal),
+    extra_permissions: [...u.extra_permissions],
+  }
+  resident.value = u.resident; duplicate.value = null
   errors.value = {}; formError.value = ''; dialog.value = true
 }
 
-const selectedRole = computed(() => roleByKey.value[form.value.role])
-// Authorizations the role doesn't already include
-const extraChoices = computed(() => grantable.value.filter((p) => !selectedRole.value?.permissions.includes(p.key)))
+// Everything the chosen roles allow
+const effectiveRoles = computed(() => [...(form.value.officeRoles ?? []), ...(form.value.isResident ? ['resident'] : [])])
+const effectivePerms = computed(() => [...new Set(effectiveRoles.value.flatMap((r) => roleByKey.value[r]?.permissions ?? []))])
+const extraChoices = computed(() => grantable.value.filter((p) => !effectivePerms.value.includes(p.key)))
 
-watch(() => form.value.role, () => {
-  // drop extras the new role already covers
-  form.value.extra_permissions = form.value.extra_permissions.filter((k) => !selectedRole.value?.permissions.includes(k))
+watch(effectivePerms, (perms) => {
+  form.value.extra_permissions = (form.value.extra_permissions ?? []).filter((k) => !perms.includes(k))
 })
+
+/* resident profile search */
+const found = ref([])
+const query = ref('')
+const searching = ref(false)
+const searchError = ref('')
+let st
+watch(query, (q) => {
+  clearTimeout(st)
+  searchError.value = ''
+  if (!q || q.length < 2) return (found.value = [])
+  st = setTimeout(async () => {
+    searching.value = true
+    try {
+      found.value = await lookupResidents(q)
+    } catch (e) {
+      found.value = []
+      searchError.value = e.response?.data?.message || 'Search failed. Check the server response for /admin/users/lookup.'
+    } finally {
+      searching.value = false
+    }
+  }, 300)
+})
+
+// Subtitle under each search result (works across Vuetify versions — no slot internals)
+const residentItemProps = (r) => ({
+  subtitle: r.account ? `Already has an account: ${r.account.email}` : `${r.purok || 'No purok'} · no account yet`,
+})
+
+function pickResident(r) {
+  if (!r) return
+  duplicate.value = null
+  // A profile that already has an account: never create a second one
+  if (r.account && r.account.id !== editing.value?.id) { duplicate.value = r; return }
+  resident.value = { id: r.id, name: r.name, number: r.number, purok: r.purok }
+  form.value.isResident = true
+  if (!form.value.name) form.value.name = r.name
+  query.value = ''
+}
+
+async function editExisting(account) {
+  dialog.value = false
+  const res = await getAccounts({ search: account.email, per_page: 5 })
+  const u = res.data.find((x) => x.id === account.id)
+  if (u) openEdit(u)
+}
 
 const created = ref(null) // { name, password }
 const copyPassword = () => navigator.clipboard?.writeText(created.value.password).then(() => notify('Copied.'))
 
 async function save() {
-  saving.value = true; errors.value = {}; formError.value = ''
+  errors.value = {}; formError.value = ''
+  if (!effectiveRoles.value.length && !resident.value) {
+    formError.value = 'Choose at least one role: Resident, or a barangay role.'
+    return
+  }
+  saving.value = true
+  const payload = {
+    name: form.value.name, email: form.value.email, password: form.value.password || undefined,
+    roles: effectiveRoles.value, resident_id: resident.value?.id ?? null,
+    extra_permissions: form.value.extra_permissions,
+  }
   try {
     if (editing.value) {
-      await updateAccount(editing.value.id, form.value)
+      await updateAccount(editing.value.id, payload)
       notify('Account updated.')
     } else {
-      const res = await createAccount(form.value)
+      const res = await createAccount(payload)
       notify('Account created.')
       if (res.temporary_password) created.value = { name: res.data.name, password: res.temporary_password }
     }
@@ -95,23 +166,22 @@ async function save() {
     load()
   } catch (e) {
     errors.value = e.response?.data?.errors || {}
-    formError.value = e.response?.data?.message || 'Could not save the account.'
+    formError.value = e.response?.data?.errors?.resident_id?.[0] || e.response?.data?.message || 'Could not save the account.'
   } finally {
     saving.value = false
   }
 }
 
 /* ---------- row actions ---------- */
-const isActive = (u) => !['inactive', 'suspended', 'disabled', 'deactivated'].includes(String(u.status ?? '').toLowerCase())
+const isActive = (u) => u.is_active !== false
 
 async function toggleStatus(u) {
   try {
-    await updateAccountStatus(u.id, isActive(u) ? 'inactive' : 'active')
+    await updateAccountStatus(u.id, !isActive(u))
     notify(isActive(u) ? 'Account deactivated.' : 'Account activated.')
     load()
   } catch (e) { notify(e.response?.data?.message || 'Could not change status.', 'error') }
 }
-
 async function resetPassword(u) {
   if (!confirm(`Reset the password for ${u.name}?`)) return
   try {
@@ -120,7 +190,6 @@ async function resetPassword(u) {
     pw ? (created.value = { name: u.name, password: pw }) : notify('Password reset.')
   } catch (e) { notify(e.response?.data?.message || 'Could not reset the password.', 'error') }
 }
-
 async function remove(u) {
   if (!confirm(`Delete the account for ${u.name}? This cannot be undone.`)) return
   try {
@@ -136,7 +205,6 @@ const matrixGroups = computed(() => {
   meta.value.permissions.forEach((p) => (groups[p.group] ??= []).push(p))
   return Object.entries(groups)
 })
-const hasPerm = (role, key) => role.permissions.includes(key)
 </script>
 
 <template>
@@ -149,10 +217,15 @@ const hasPerm = (role, key) => role.permissions.includes(key)
     <!-- ───────────── Accounts ───────────── -->
     <template v-if="tab === 'accounts'">
       <div class="d-flex align-center flex-wrap ga-3 mb-4">
+        <v-btn-toggle v-model="type" mandatory density="comfortable" color="#0f1e3d" divided variant="outlined">
+          <v-btn value="all" size="small">All</v-btn>
+          <v-btn value="backoffice" size="small">Barangay roles</v-btn>
+          <v-btn value="resident" size="small">Residents only</v-btn>
+        </v-btn-toggle>
         <v-text-field v-model="search" placeholder="Search name or email..." prepend-inner-icon="mdi-magnify"
-          variant="outlined" density="compact" hide-details bg-color="white" style="max-width:320px" />
-        <v-select v-model="roleFilter" :items="roleItems" label="All roles" clearable variant="outlined"
-          density="compact" hide-details bg-color="white" style="max-width:240px" />
+          variant="outlined" density="compact" hide-details bg-color="white" style="max-width:280px" />
+        <v-select v-model="roleFilter" :items="filterRoleItems" label="Any role" clearable variant="outlined"
+          density="compact" hide-details bg-color="white" style="max-width:220px" />
         <div class="text-body-2 text-medium-emphasis">{{ total }} accounts</div>
         <v-spacer />
         <v-btn color="#0f1e3d" prepend-icon="mdi-account-plus-outline" @click="openCreate">New account</v-btn>
@@ -161,31 +234,36 @@ const hasPerm = (role, key) => role.permissions.includes(key)
       <v-card rounded="xl" elevation="0" border>
         <v-table>
           <thead>
-            <tr><th>Name</th><th>Role</th><th>Extra authorizations</th><th>Status</th><th class="text-right">Actions</th></tr>
+            <tr><th>Name</th><th>Roles</th><th>Resident profile</th><th>Extra authorizations</th><th>Status</th><th class="text-right">Actions</th></tr>
           </thead>
           <tbody>
-            <tr v-if="loading"><td colspan="5" class="text-center pa-8"><v-progress-circular indeterminate size="28" /></td></tr>
-            <tr v-else-if="!rows.length"><td colspan="5" class="text-center pa-8 text-medium-emphasis">No accounts found.</td></tr>
+            <tr v-if="loading"><td colspan="6" class="text-center pa-8"><v-progress-circular indeterminate size="28" /></td></tr>
+            <tr v-else-if="!rows.length"><td colspan="6" class="text-center pa-8 text-medium-emphasis">No accounts found.</td></tr>
             <tr v-for="u in rows" v-else :key="u.id">
               <td>
                 <div class="font-weight-medium">{{ u.name }}<span v-if="u.id === auth.user?.id" class="text-caption text-medium-emphasis"> (you)</span></div>
                 <div class="text-caption text-medium-emphasis">{{ u.email }}</div>
               </td>
-              <td><v-chip size="small" :color="groupColor[u.role_group] || 'default'" variant="tonal">{{ u.role_label }}</v-chip></td>
+              <td>
+                <v-chip v-for="r in u.roles" :key="r" size="small" class="mr-1 mb-1" variant="tonal"
+                  :color="groupColor[roleByKey[r]?.group] || 'default'">{{ roleByKey[r]?.label || r }}</v-chip>
+              </td>
+              <td>
+                <template v-if="u.resident">{{ u.resident.name }} <span class="text-caption text-medium-emphasis">{{ u.resident.number }}</span></template>
+                <span v-else class="text-medium-emphasis">—</span>
+              </td>
               <td>
                 <template v-if="u.extra_permissions.length">
                   <v-chip v-for="k in u.extra_permissions" :key="k" size="x-small" class="mr-1 mb-1">{{ permByKey[k]?.label || k }}</v-chip>
                 </template>
                 <span v-else class="text-medium-emphasis">—</span>
               </td>
-              <td>
-                <v-chip size="small" :color="isActive(u) ? 'success' : 'grey'" variant="tonal">{{ isActive(u) ? 'Active' : 'Inactive' }}</v-chip>
-              </td>
+              <td><v-chip size="small" :color="isActive(u) ? 'success' : 'grey'" variant="tonal">{{ isActive(u) ? 'Active' : 'Inactive' }}</v-chip></td>
               <td class="text-right">
                 <v-menu>
                   <template #activator="{ props }"><v-btn v-bind="props" icon="mdi-dots-vertical" size="small" variant="text" /></template>
                   <v-list density="compact">
-                    <v-list-item prepend-icon="mdi-pencil-outline" title="Edit" @click="openEdit(u)" />
+                    <v-list-item prepend-icon="mdi-pencil-outline" title="Edit roles & profile" @click="openEdit(u)" />
                     <v-list-item prepend-icon="mdi-lock-reset" title="Reset password" @click="resetPassword(u)" />
                     <template v-if="u.id !== auth.user?.id">
                       <v-list-item :prepend-icon="isActive(u) ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
@@ -204,7 +282,7 @@ const hasPerm = (role, key) => role.permissions.includes(key)
     <!-- ───────────── Roles & access matrix ───────────── -->
     <v-card v-else rounded="xl" elevation="0" border class="pa-2">
       <div class="matrix-wrap">
-        <v-table density="compact" class="matrix">
+        <v-table density="compact">
           <thead>
             <tr>
               <th class="sticky-col">Feature</th>
@@ -220,7 +298,7 @@ const hasPerm = (role, key) => role.permissions.includes(key)
               <tr v-for="p in perms" :key="p.key">
                 <td class="sticky-col">{{ p.label }}<v-icon v-if="p.grantable" size="12" class="ml-1" title="Can be granted to an individual account">mdi-key-outline</v-icon></td>
                 <td v-for="r in meta.roles" :key="r.key" class="text-center">
-                  <v-icon v-if="hasPerm(r, p.key)" size="18" color="success">mdi-check-circle</v-icon>
+                  <v-icon v-if="r.permissions.includes(p.key)" size="18" color="success">mdi-check-circle</v-icon>
                   <span v-else class="text-disabled">—</span>
                 </td>
               </tr>
@@ -229,36 +307,58 @@ const hasPerm = (role, key) => role.permissions.includes(key)
         </v-table>
       </div>
       <div class="text-caption text-medium-emphasis pa-4">
-        <v-icon size="12">mdi-key-outline</v-icon> Marked features can also be granted to a single account ("if authorized") when you create or edit it.
-        The access shown here is set in the backend <code>config/permissions.php</code>.
+        An account can hold several roles at once; it gets everything each role allows. <v-icon size="12">mdi-key-outline</v-icon> marks features
+        that can also be granted to a single account ("if authorized"). Role access is set in the backend <code>config/permissions.php</code>.
       </div>
     </v-card>
 
     <!-- ───────────── Create / edit dialog ───────────── -->
-    <v-dialog v-model="dialog" max-width="620" persistent>
+    <v-dialog v-model="dialog" max-width="660" persistent scrollable>
       <v-card rounded="xl">
         <v-card-title class="pt-5 px-6 font-weight-bold">{{ editing ? 'Edit account' : 'New account' }}</v-card-title>
         <v-card-text class="px-6">
           <v-alert v-if="formError" type="error" variant="tonal" density="compact" class="mb-4">{{ formError }}</v-alert>
 
-          <v-row dense>
+          <!-- 1. Person -->
+          <div class="text-subtitle-2 mb-2">1 · Who is this?</div>
+          <v-alert v-if="resident" type="success" variant="tonal" density="compact" class="mb-3" icon="mdi-account-check-outline">
+            Linked to resident profile <strong>{{ resident.name }}</strong> ({{ resident.number }}<span v-if="resident.purok">, {{ resident.purok }}</span>)
+            <template v-if="!(editing && meta.resident_link_required)" #append><v-btn size="x-small" variant="text" @click="resident = null">Unlink</v-btn></template>
+          </v-alert>
+          <v-autocomplete v-else v-model:search="query" :items="found" :loading="searching" no-filter clearable
+            :no-data-text="query?.length >= 2 && !searching ? 'No resident found' : 'Type at least 2 letters'"
+            return-object :item-title="(r) => `${r.name} (${r.number})`" label="Link a resident profile (optional)"
+            hint="If this person already lives in the barangay, link their profile so there is only ever one account for them."
+            persistent-hint prepend-inner-icon="mdi-account-search" variant="outlined" density="comfortable"
+            :error-messages="searchError" :item-props="residentItemProps" @update:model-value="pickResident">
+          </v-autocomplete>
+
+          <v-alert v-if="duplicate" type="warning" variant="tonal" density="compact" class="my-3">
+            <strong>{{ duplicate.name }}</strong> already has an account ({{ duplicate.account.email }}). Add the new role to that account instead of creating a second one.
+            <template #append><v-btn size="small" variant="outlined" @click="editExisting(duplicate.account)">Edit that account</v-btn></template>
+          </v-alert>
+
+          <v-row dense class="mt-2">
             <v-col cols="12" sm="6"><v-text-field v-model="form.name" label="Full name" variant="outlined" density="comfortable" :error-messages="errors.name" /></v-col>
-            <v-col cols="12" sm="6"><v-text-field v-model="form.email" type="email" label="Email" variant="outlined" density="comfortable" :error-messages="errors.email" /></v-col>
-            <v-col cols="12">
-              <v-select v-model="form.role" :items="roleItems" label="Role" variant="outlined" density="comfortable"
-                :disabled="editing?.id === auth.user?.id" :hint="editing?.id === auth.user?.id ? 'You cannot change your own role.' : ''"
-                persistent-hint :error-messages="errors.role" />
-            </v-col>
+            <v-col cols="12" sm="6"><v-text-field v-model="form.email" type="email" label="Email (login)" variant="outlined" density="comfortable" :error-messages="errors.email" /></v-col>
           </v-row>
 
+          <!-- 2. Roles -->
+          <div class="text-subtitle-2 mt-2 mb-2">2 · Roles on this one account</div>
+          <v-switch v-model="form.isResident" color="#0f1e3d" inset hide-details density="compact"
+            label="Resident — can use resident services (document requests, appointments, request status)" />
+          <v-select v-model="form.officeRoles" :items="officeRoleItems" multiple chips closable-chips clearable
+            label="Barangay roles (optional)" hint="Official, health worker or staff role. Pick more than one if the person holds several."
+            persistent-hint variant="outlined" density="comfortable" class="mt-3" :error-messages="errors.roles" />
+
           <v-expand-transition>
-            <div v-if="selectedRole" class="role-box pa-4 mb-4">
-              <div class="text-body-2 mb-2">{{ selectedRole.description }}</div>
-              <v-chip v-for="k in selectedRole.permissions" :key="k" size="x-small" class="mr-1 mb-1" variant="tonal">{{ permByKey[k]?.label || k }}</v-chip>
+            <div v-if="effectivePerms.length" class="role-box pa-4 mt-3">
+              <div class="text-caption text-medium-emphasis mb-2">This account will be able to:</div>
+              <v-chip v-for="k in effectivePerms" :key="k" size="x-small" class="mr-1 mb-1" variant="tonal">{{ permByKey[k]?.label || k }}</v-chip>
             </div>
           </v-expand-transition>
 
-          <div v-if="selectedRole && selectedRole.key !== 'admin' && extraChoices.length" class="mb-2">
+          <div v-if="extraChoices.length" class="mt-4">
             <div class="text-subtitle-2 mb-1">Additional authorizations <span class="text-caption text-medium-emphasis">(optional — "if authorized")</span></div>
             <v-checkbox v-for="p in extraChoices" :key="p.key" v-model="form.extra_permissions" :value="p.key"
               :label="p.label" hide-details density="compact" />

@@ -3,45 +3,46 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Resident; // ASSUMPTION: your existing residents model
 use App\Models\User;
 use App\Support\Permissions;
+use App\Support\ResidentLink;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Accounts for everyone who works in the system (officials, health workers, staff, admins).
- * Residents are managed through the Residents module, not here.
- * Status change, password reset and delete stay on AdminUserController.
+ * One account per person. An account holds one or more roles (e.g. resident + secretary)
+ * and can be linked to ONE resident profile. Status change, password reset and delete
+ * stay on AdminUserController.
  */
 class UserAccountController extends Controller
 {
-    private function accountRoles(): array
+    private function actor(Request $request): array
     {
-        return array_keys(array_filter(config('permissions.roles'), fn($r) => !($r['public'] ?? false)));
-    }
-
-    private function actorRole(Request $request): ?string
-    {
-        return Permissions::roleValue($request->user()->role);
+        return Permissions::rolesOf($request->user());
     }
 
     private function payload(User $u): array
     {
-        $role = Permissions::roleValue($u->role);
-        $status = $u->status ?? null;
+        $roles = Permissions::rolesOf($u);
 
         return [
             'id' => $u->id,
             'name' => $u->name,
             'email' => $u->email,
-            'role' => $role,
-            'role_label' => config("permissions.roles.{$role}.label", $role),
-            'role_group' => config("permissions.roles.{$role}.group"),
-            'status' => $status instanceof \BackedEnum ? $status->value : $status,
-            'extra_permissions' => array_values((array) ($u->extra_permissions ?? [])),
+            'role' => Permissions::primaryRole($roles),
+            'roles' => $roles,
+            'role_labels' => array_map(fn($r) => config("permissions.roles.{$r}.label", $r), $roles),
+            'is_back_office' => Permissions::isBackOffice($roles),
+            'resident' => ResidentLink::summary($u),
+            'is_active' => (bool) ($u->is_active ?? true),
+            'last_login_at' => $u->last_login_at ?? null,
+            'extra_permissions' => array_values(Permissions::decode($u->extra_permissions ?? null)),
             'created_at' => $u->created_at,
         ];
     }
@@ -49,29 +50,31 @@ class UserAccountController extends Controller
     /** Roles and permissions catalog for the account form and the access matrix. */
     public function meta()
     {
-        $roles = collect(config('permissions.roles'))
-            ->reject(fn($r) => $r['public'] ?? false)
-            ->map(fn($r, $key) => [
-                'key' => $key,
-                'label' => $r['label'],
-                'group' => $r['group'],
-                'description' => $r['description'] ?? '',
-                'permissions' => Permissions::forRole($key),
-            ])->values();
+        $roles = collect(config('permissions.roles'))->map(fn($r, $key) => [
+            'key' => $key,
+            'label' => $r['label'],
+            'group' => $r['group'],
+            'portal' => (bool) ($r['public'] ?? false),
+            'description' => $r['description'] ?? '',
+            'permissions' => Permissions::forRole($key),
+        ])->values();
 
         $permissions = collect(config('permissions.permissions'))
             ->map(fn($p, $key) => ['key' => $key, 'label' => $p['label'], 'group' => $p['group'], 'grantable' => $p['grantable'] ?? false])
             ->values();
 
-        return response()->json(['data' => compact('roles', 'permissions')]);
+        return response()->json(['data' => compact('roles', 'permissions') + ['resident_link_required' => ResidentLink::isRequired()]]);
     }
 
     public function index(Request $request)
     {
+        $type = $request->query('type', 'all'); // all | backoffice | resident
+
         $page = User::query()
-            ->whereIn('role', $this->accountRoles())
+            ->when($type === 'backoffice', fn($q) => $q->where('role', '!=', 'resident'))
+            ->when($type === 'resident', fn($q) => $q->where('role', 'resident'))
+            ->when($request->role, fn($q, $v) => $q->whereJsonContains('roles', $v))
             ->when($request->search, fn($q, $v) => $q->where(fn($w) => $w->where('name', 'like', "%{$v}%")->orWhere('email', 'like', "%{$v}%")))
-            ->when($request->role, fn($q, $v) => $q->where('role', $v))
             ->orderBy('name')
             ->paginate($request->integer('per_page', 20))
             ->through(fn($u) => $this->payload($u));
@@ -84,19 +87,92 @@ class UserAccountController extends Controller
         return response()->json(['data' => $this->payload($user)]);
     }
 
-    public function store(Request $request)
+    /** Find resident profiles so an account is linked to the right person (and never duplicated). */
+    public function lookup(Request $request)
     {
-        $data = $request->validate([
+        $q = trim((string) $request->query('q'));
+        if (mb_strlen($q) < 2)
+            return response()->json(['data' => []]);
+
+        // Search whichever name/ID columns the residents table actually has
+        $table = (new Resident)->getTable();
+        $columns = array_values(array_intersect(
+            ['first_name', 'middle_name', 'last_name', 'full_name', 'name', 'resident_number', 'resident_code', 'code', 'email'],
+            Schema::getColumnListing($table),
+        ));
+        abort_if(!$columns, 422, "Could not find name columns on the '{$table}' table. Tell the developer which columns hold a resident's name.");
+
+        // "maria santos" → every word must match some column, so first + last name searches work
+        $rows = Resident::query()
+            ->where(function ($outer) use ($q, $columns) {
+                foreach (preg_split('/\s+/', $q) as $word) {
+                    $outer->where(function ($w) use ($word, $columns) {
+                        foreach ($columns as $c)
+                            $w->orWhere($c, 'like', "%{$word}%");
+                    });
+                }
+            })
+            ->limit(10)->get()->map(function ($r) {
+                $account = ResidentLink::userOf($r);
+                return [
+                    'id' => $r->id,
+                    'name' => ResidentLink::name($r),
+                    'number' => ResidentLink::number($r),
+                    'purok' => $r->purok ?? null,
+                    'account' => $account ? ['id' => $account->id, 'name' => $account->name, 'email' => $account->email, 'roles' => Permissions::rolesOf($account)] : null,
+                ];
+            });
+
+        return response()->json(['data' => $rows]);
+    }
+
+    /* ---------- create / update ---------- */
+
+    private function rules(?User $user = null): array
+    {
+        return [
             'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', 'unique:users,email'],
-            'role' => ['required', Rule::in($this->accountRoles())],
-            'password' => ['nullable', 'string', 'min:8', 'max:100'],
+            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user?->id)],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['string', Rule::in(array_keys(config('permissions.roles')))],
+            'resident_id' => ['nullable', 'integer'],
             'extra_permissions' => ['nullable', 'array'],
             'extra_permissions.*' => [Rule::in(Permissions::grantable())],
-        ]);
+        ];
+    }
+
+    /** Roles/links must be consistent: a linked profile implies resident access, one profile per account. */
+    private function normalize(array $data, ?User $user): array
+    {
+        $roles = $data['roles'];
+        $residentId = $data['resident_id'] ?? null;
+
+        if ($residentId) {
+            $resident = Resident::find($residentId);
+            if (!$resident)
+                throw ValidationException::withMessages(['resident_id' => ['Resident profile not found.']]);
+
+            $owner = ResidentLink::userOf($resident);
+            if ($owner && $owner->id !== $user?->id) {
+                throw ValidationException::withMessages([
+                    'resident_id' => [
+                        "This resident already has an account ({$owner->email}). Edit that account instead of creating a second one.",
+                    ]
+                ]);
+            }
+            $roles[] = 'resident';
+        }
+
+        return [Permissions::sortRoles($roles), $residentId ? (int) $residentId : null];
+    }
+
+    public function store(Request $request)
+    {
+        $data = $request->validate($this->rules() + ['password' => ['nullable', 'string', 'min:8', 'max:100']]);
+        [$roles, $residentId] = $this->normalize($data, null);
 
         abort_if(
-            $data['role'] === 'admin' && $this->actorRole($request) !== 'admin',
+            in_array('admin', $roles, true) && !in_array('admin', $this->actor($request), true),
             403,
             'Only a system administrator can create administrator accounts.'
         );
@@ -104,17 +180,23 @@ class UserAccountController extends Controller
         $generated = blank($data['password'] ?? null);
         $password = $generated ? Str::password(12, symbols: false) : $data['password'];
 
-        $user = new User();
-        $user->forceFill([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'password' => Hash::make($password),
-            'role' => $data['role'],
-            'extra_permissions' => array_values(array_unique($data['extra_permissions'] ?? [])),
-        ]);
-        if (Schema::hasColumn('users', 'email_verified_at'))
-            $user->email_verified_at = now();
-        $user->save();
+        $user = DB::transaction(function () use ($data, $roles, $residentId, $password) {
+            $user = new User();
+            $user->forceFill([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'password' => Hash::make($password),
+                'role' => Permissions::primaryRole($roles),
+            ]);
+            if (Schema::hasColumn('users', 'email_verified_at'))
+                $user->email_verified_at = now();
+            $user->save();
+
+            $this->saveJson($user, $roles, $data['extra_permissions'] ?? []);
+            ResidentLink::link($user, $residentId);
+
+            return $user->refresh();
+        });
 
         return response()->json([
             'data' => $this->payload($user),
@@ -124,40 +206,110 @@ class UserAccountController extends Controller
 
     public function update(Request $request, User $user)
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:255'],
-            'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
-            'role' => ['required', Rule::in($this->accountRoles())],
-            'extra_permissions' => ['nullable', 'array'],
-            'extra_permissions.*' => [Rule::in(Permissions::grantable())],
-        ]);
+        $data = $request->validate($this->rules($user));
+        [$roles, $residentId] = $this->normalize($data, $user);
 
-        $actor = $this->actorRole($request);
-        $current = Permissions::roleValue($user->role);
+        $actorRoles = $this->actor($request);
+        $current = Permissions::rolesOf($user);
+        $isAdminActor = in_array('admin', $actorRoles, true);
 
         abort_if(
-            $actor !== 'admin' && ($current === 'admin' || $data['role'] === 'admin'),
+            !$isAdminActor && (in_array('admin', $current, true) || in_array('admin', $roles, true)),
             403,
             'Only a system administrator can manage administrator accounts.'
         );
         abort_if(
-            $user->id === $request->user()->id && $data['role'] !== $current,
+            in_array('admin', $current, true) && !in_array('admin', $roles, true) && User::where('role', 'admin')->count() <= 1,
             422,
-            'You cannot change your own role.'
+            'This is the last administrator account; the administrator role cannot be removed.'
         );
         abort_if(
-            $current === 'admin' && $data['role'] !== 'admin' && User::where('role', 'admin')->count() <= 1,
+            $user->id === $request->user()->id && !in_array('users.manage', Permissions::forRoles($roles), true),
             422,
-            'This is the last administrator account; it cannot be changed to another role.'
+            'You cannot remove your own access to account management.'
         );
 
-        $user->forceFill([
-            'name' => $data['name'],
-            'email' => $data['email'],
-            'role' => $data['role'],
-            'extra_permissions' => array_values(array_unique($data['extra_permissions'] ?? [])),
-        ])->save();
+        DB::transaction(function () use ($user, $data, $roles, $residentId) {
+            $user->forceFill([
+                'name' => $data['name'],
+                'email' => $data['email'],
+                'role' => Permissions::primaryRole($roles),
+            ])->save();
 
-        return response()->json(['data' => $this->payload($user)]);
+            $this->saveJson($user, $roles, $data['extra_permissions'] ?? []);
+            ResidentLink::link($user, $residentId);
+        });
+
+        return response()->json(['data' => $this->payload($user->refresh())]);
+    }
+
+    /* ---------- status, password, delete (replaces AdminUserController for these) ---------- */
+
+    /** Only a system administrator may touch an administrator account. */
+    private function guardAdminTarget(Request $request, User $user): void
+    {
+        abort_if(
+            in_array('admin', Permissions::rolesOf($user), true) && !in_array('admin', $this->actor($request), true),
+            403,
+            'Only a system administrator can manage administrator accounts.'
+        );
+    }
+
+    private function isLastActiveAdmin(User $user): bool
+    {
+        return in_array('admin', Permissions::rolesOf($user), true)
+            && User::where('role', 'admin')->where('is_active', true)->where('id', '!=', $user->id)->doesntExist();
+    }
+
+    public function updateStatus(Request $request, User $user)
+    {
+        $data = $request->validate(['is_active' => ['required', 'boolean']]);
+        $this->guardAdminTarget($request, $user);
+
+        if (!$data['is_active']) {
+            abort_if($user->id === $request->user()->id, 422, 'You cannot deactivate your own account.');
+            abort_if($this->isLastActiveAdmin($user), 422, 'This is the last active administrator and cannot be deactivated.');
+        }
+
+        $user->forceFill(['is_active' => $data['is_active']])->save();
+        if (!$data['is_active'] && method_exists($user, 'tokens'))
+            $user->tokens()->delete(); // sign them out everywhere
+
+        return response()->json(['data' => $this->payload($user->refresh())]);
+    }
+
+    public function resetPassword(Request $request, User $user)
+    {
+        $this->guardAdminTarget($request, $user);
+
+        $password = Str::password(12, symbols: false);
+        $user->forceFill(['password' => Hash::make($password)])->save();
+        if (method_exists($user, 'tokens'))
+            $user->tokens()->delete();
+
+        return response()->json(['message' => 'Password reset.', 'temporary_password' => $password]);
+    }
+
+    public function destroy(Request $request, User $user)
+    {
+        $this->guardAdminTarget($request, $user);
+
+        abort_if($user->id === $request->user()->id, 422, 'You cannot delete your own account.');
+        abort_if($this->isLastActiveAdmin($user), 422, 'This is the last active administrator and cannot be deleted.');
+        // Deleting the account could take the resident's household records with it
+        abort_if(ResidentLink::hasProfile($user), 422, 'This account has a resident profile. Deactivate it instead of deleting it.');
+
+        $user->delete();
+
+        return response()->json(['message' => 'Account deleted.']);
+    }
+
+    /** Written with the query builder so it works whether or not User casts these columns. */
+    private function saveJson(User $user, array $roles, array $extra): void
+    {
+        DB::table('users')->where('id', $user->id)->update([
+            'roles' => json_encode(array_values($roles)),
+            'extra_permissions' => json_encode(array_values(array_unique($extra))),
+        ]);
     }
 }

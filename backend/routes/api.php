@@ -16,7 +16,6 @@ use App\Http\Controllers\Api\Admin\ReportsAdminController;
 use App\Http\Controllers\Api\Admin\ResidentAdminController;
 use App\Http\Controllers\Api\Admin\ResidentLookupController;
 use App\Http\Controllers\Api\Admin\UserAccountController;
-use App\Http\Controllers\Api\AdminUserController;
 use App\Http\Controllers\Api\AiController;
 use App\Http\Controllers\Api\AppointmentController;
 use App\Http\Controllers\Api\AuthController;
@@ -69,20 +68,25 @@ Route::middleware('auth:sanctum')->group(function () {
     // Reference data
     Route::get('/document-types', [DocumentTypeController::class, 'index']);
 
-    // Resident-facing document requests
-    Route::prefix('document-requests')->group(function () {
-        Route::get('/', [DocumentRequestController::class, 'index']);
-        Route::post('/', [DocumentRequestController::class, 'store']);
-        Route::get('/track/{trackingNumber}', [DocumentRequestController::class, 'trackByNumber']);
-        Route::get('/{documentRequest}', [DocumentRequestController::class, 'show']);
-        Route::post('/{documentRequest}/cancel', [DocumentRequestController::class, 'cancel']);
-    });
+    // Resident services — only accounts holding the Resident role (a resident who is also an official keeps both)
+    Route::middleware(Can::for('resident.services'))->group(function () {
 
-    Route::prefix('appointments')->group(function () {
-        Route::get('/', [AppointmentController::class, 'index']);
-        Route::post('/', [AppointmentController::class, 'store']);
-        Route::post('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
-    });
+        // Resident-facing document requests
+        Route::prefix('document-requests')->group(function () {
+            Route::get('/', [DocumentRequestController::class, 'index']);
+            Route::post('/', [DocumentRequestController::class, 'store']);
+            Route::get('/track/{trackingNumber}', [DocumentRequestController::class, 'trackByNumber']);
+            Route::get('/{documentRequest}', [DocumentRequestController::class, 'show']);
+            Route::post('/{documentRequest}/cancel', [DocumentRequestController::class, 'cancel']);
+        });
+
+        Route::prefix('appointments')->group(function () {
+            Route::get('/', [AppointmentController::class, 'index']);
+            Route::post('/', [AppointmentController::class, 'store']);
+            Route::post('/{appointment}/cancel', [AppointmentController::class, 'cancel']);
+        });
+
+    }); // end resident services
 
     // Notifications — belongs here, not under /admin, since residents,
     // staff, and admin all need to read their own notifications.
@@ -106,7 +110,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/sign-out-others', [PreferenceController::class, 'signOutOthers']);
     });
 
-    Route::prefix('household')->group(function () {
+    Route::prefix('household')->middleware(Can::for('resident.services'))->group(function () {
         Route::get('/', [HouseholdController::class, 'show']);
         Route::post('/', [HouseholdController::class, 'store']);
         Route::put('/', [HouseholdController::class, 'update']);
@@ -195,13 +199,14 @@ Route::middleware('auth:sanctum')->group(function () {
         // User accounts
         Route::middleware(Can::for('users.manage'))->group(function () {
             Route::get('users/meta', [UserAccountController::class, 'meta']); // before users/{user}
+            Route::get('users/lookup', [UserAccountController::class, 'lookup']);
             Route::get('users', [UserAccountController::class, 'index']);
             Route::post('users', [UserAccountController::class, 'store']);
             Route::get('users/{user}', [UserAccountController::class, 'show']);
             Route::put('users/{user}', [UserAccountController::class, 'update']);
-            Route::patch('users/{user}/status', [AdminUserController::class, 'updateStatus']);
-            Route::post('users/{user}/reset-password', [AdminUserController::class, 'resetPassword']);
-            Route::delete('users/{user}', [AdminUserController::class, 'destroy']);
+            Route::patch('users/{user}/status', [UserAccountController::class, 'updateStatus']);
+            Route::post('users/{user}/reset-password', [UserAccountController::class, 'resetPassword']);
+            Route::delete('users/{user}', [UserAccountController::class, 'destroy']);
         });
 
         // System
