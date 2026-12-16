@@ -144,7 +144,7 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
             ->with([
                 'household',
                 'campaign:id,name,status',
-                'survey:id,census_campaign_household_id,enumerator_id,status,head_name,revision_count',
+                'survey:id,census_campaign_household_id,enumerator_id,status,head_name,address,revision_count',
                 'survey.enumerator:id,name',
             ])
             // Skip targets left behind by soft-deleted campaigns and campaigns still in draft
@@ -159,8 +159,14 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
             })
             ->when($request->search, function ($q, $v) {
                 $q->where(fn($w) => $w
-                    ->whereHas('household', fn($h) => $h->where('household_number', 'like', "%{$v}%")->orWhere('address', 'like', "%{$v}%"))
-                    ->orWhereHas('survey', fn($s) => $s->where('head_name', 'like', "%{$v}%")));
+                    // households table: only columns that exist (no `address` here)
+                    ->whereHas('household', fn($h) => $h
+                        ->where('household_number', 'like', "%{$v}%")
+                        ->orWhere('purok', 'like', "%{$v}%"))
+                    // household_surveys table: head name + address
+                    ->orWhereHas('survey', fn($s) => $s
+                        ->where('head_name', 'like', "%{$v}%")
+                        ->orWhere('address', 'like', "%{$v}%")));
             })
             ->orderByDesc('id');
 
@@ -170,7 +176,8 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
             'household' => [
                 'id' => $t->household?->id,
                 'household_number' => $t->household?->household_number,
-                'address' => $t->household?->address,
+                // households has no address column, so use the survey's copy
+                'address' => $t->survey?->address,
                 'purok' => $t->household?->purok,
             ],
             'survey' => $t->survey,
@@ -417,7 +424,7 @@ class HouseholdSurveyController extends Controller implements HasMiddleware
 
         DB::transaction(function () use ($survey, $data, $request) {
             $survey->verified_by = $request->user()->id;
-            $survey->verified_at = now();
+            $survey->verified_at = Carbon::now();
             $survey->verification_notes = $data['notes'] ?? null;
 
             if ($data['action'] === 'approve') {

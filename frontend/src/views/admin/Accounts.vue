@@ -1,4 +1,3 @@
-<!-- src/views/admin/Accounts.vue -->
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useAuthStore } from '@/store/auth'
@@ -12,12 +11,14 @@ const tab = ref('accounts')
 const meta = ref({ roles: [], permissions: [], resident_link_required: false })
 const rows = ref([])
 const total = ref(0)
-const loading = ref(false)
+const loading = ref(true)
 const search = ref('')
 const type = ref('all') // all | backoffice | resident
-const roleFilter = ref(null)
+const roleFilter = ref('all')
 const toast = ref({ show: false, text: '', color: 'success' })
 const notify = (text, color = 'success') => (toast.value = { show: true, text, color })
+
+const tableColumns = ['Name', 'Roles', 'Resident profile', 'Extra authorizations', 'Status', '']
 
 /* ---------- lookups ---------- */
 const roleByKey = computed(() => Object.fromEntries(meta.value.roles.map((r) => [r.key, r])))
@@ -30,18 +31,28 @@ const groupColor = { 'System': 'error', 'Barangay officials': 'primary', 'Health
 const officeRoleItems = computed(() => meta.value.roles
   .filter((r) => !r.portal && (isAdmin.value || r.key !== 'admin'))
   .map((r) => ({ title: r.label, value: r.key, props: { subtitle: r.group } })))
-const filterRoleItems = computed(() => meta.value.roles.map((r) => ({ title: r.label, value: r.key })))
+const filterRoleItems = computed(() => [
+  { title: 'All roles', value: 'all' },
+  ...meta.value.roles.map((r) => ({ title: r.label, value: r.key })),
+])
+
+const hasFilters = computed(() => !!search.value || type.value !== 'all' || roleFilter.value !== 'all')
+const emptyText = computed(() => (hasFilters.value ? 'No accounts match these filters.' : 'No accounts yet.'))
 
 /* ---------- list ---------- */
 async function load() {
   loading.value = true
   try {
     const res = await getAccounts({
-      type: type.value, search: search.value || undefined, role: roleFilter.value || undefined, per_page: 100,
+      type: type.value,
+      search: search.value || undefined,
+      role: roleFilter.value === 'all' ? undefined : roleFilter.value,
+      per_page: 100,
     })
     rows.value = res.data
     total.value = res.total
   } catch {
+    rows.value = []
     notify('Failed to load accounts.', 'error')
   } finally {
     loading.value = false
@@ -209,183 +220,431 @@ const matrixGroups = computed(() => {
 
 <template>
   <div>
-    <v-tabs v-model="tab" color="#0f1e3d" class="mb-4">
+    <!-- ─── Header + filters ─────────────────────────────────────── -->
+    <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
+      <div>
+        <div class="d-flex align-center">
+          <v-icon icon="mdi-account-key-outline" size="16" style="color: #f5a623; margin-right: 7px" />
+          <span style="font-size: 14px; font-weight: 600; color: #1a1a1a">User accounts</span>
+        </div>
+        <p style="font-size: 11px; color: #aaa; margin: 2px 0 0 23px">{{ total }} total</p>
+      </div>
+
+      <div v-if="tab === 'accounts'" class="d-flex flex-wrap align-center ga-2">
+        <v-btn-toggle
+          v-model="type"
+          mandatory
+          divided
+          variant="outlined"
+          color="#0f1e3d"
+          density="compact"
+          class="type-toggle"
+        >
+          <v-btn value="all">All</v-btn>
+          <v-btn value="backoffice">Barangay roles</v-btn>
+          <v-btn value="resident">Residents only</v-btn>
+        </v-btn-toggle>
+        <v-text-field
+          v-model="search"
+          density="compact"
+          variant="outlined"
+          placeholder="Search name or email"
+          prepend-inner-icon="mdi-magnify"
+          hide-details
+          class="filter-input"
+          style="width: 250px"
+        />
+        <v-select
+          v-model="roleFilter"
+          :items="filterRoleItems"
+          item-title="title"
+          item-value="value"
+          density="compact"
+          variant="outlined"
+          hide-details
+          class="filter-input"
+          style="width: 190px"
+          :menu-props="{ contentClass: 'filter-select-menu' }"
+        />
+        <v-btn
+          variant="flat"
+          color="#0f1e3d"
+          prepend-icon="mdi-account-plus-outline"
+          class="new-btn"
+          @click="openCreate"
+        >
+          New account
+        </v-btn>
+      </div>
+    </div>
+
+    <v-tabs v-model="tab" color="#0f1e3d" density="compact" class="page-tabs mb-4">
       <v-tab value="accounts">Accounts</v-tab>
       <v-tab value="matrix">Roles &amp; access</v-tab>
     </v-tabs>
 
     <!-- ───────────── Accounts ───────────── -->
-    <template v-if="tab === 'accounts'">
-      <div class="d-flex align-center flex-wrap ga-3 mb-4">
-        <v-btn-toggle v-model="type" mandatory density="comfortable" color="#0f1e3d" divided variant="outlined">
-          <v-btn value="all" size="small">All</v-btn>
-          <v-btn value="backoffice" size="small">Barangay roles</v-btn>
-          <v-btn value="resident" size="small">Residents only</v-btn>
-        </v-btn-toggle>
-        <v-text-field v-model="search" placeholder="Search name or email..." prepend-inner-icon="mdi-magnify"
-          variant="outlined" density="compact" hide-details bg-color="white" style="max-width:280px" />
-        <v-select v-model="roleFilter" :items="filterRoleItems" label="Any role" clearable variant="outlined"
-          density="compact" hide-details bg-color="white" style="max-width:220px" />
-        <div class="text-body-2 text-medium-emphasis">{{ total }} accounts</div>
-        <v-spacer />
-        <v-btn color="#0f1e3d" prepend-icon="mdi-account-plus-outline" @click="openCreate">New account</v-btn>
-      </div>
+    <v-card
+      v-if="tab === 'accounts'"
+      variant="flat"
+      style="background: #ffffff; border-radius: 10px; box-shadow: none"
+    >
+      <v-card-text class="px-5 pt-5 pb-5">
+        <div v-if="loading" class="d-flex justify-center py-10">
+          <v-progress-circular indeterminate size="24" color="#0f1e3d" />
+        </div>
 
-      <v-card rounded="xl" elevation="0" border>
-        <v-table>
-          <thead>
-            <tr><th>Name</th><th>Roles</th><th>Resident profile</th><th>Extra authorizations</th><th>Status</th><th class="text-right">Actions</th></tr>
-          </thead>
-          <tbody>
-            <tr v-if="loading"><td colspan="6" class="text-center pa-8"><v-progress-circular indeterminate size="28" /></td></tr>
-            <tr v-else-if="!rows.length"><td colspan="6" class="text-center pa-8 text-medium-emphasis">No accounts found.</td></tr>
-            <tr v-for="u in rows" v-else :key="u.id">
-              <td>
-                <div class="font-weight-medium">{{ u.name }}<span v-if="u.id === auth.user?.id" class="text-caption text-medium-emphasis"> (you)</span></div>
-                <div class="text-caption text-medium-emphasis">{{ u.email }}</div>
-              </td>
-              <td>
-                <v-chip v-for="r in u.roles" :key="r" size="small" class="mr-1 mb-1" variant="tonal"
-                  :color="groupColor[roleByKey[r]?.group] || 'default'">{{ roleByKey[r]?.label || r }}</v-chip>
-              </td>
-              <td>
-                <template v-if="u.resident">{{ u.resident.name }} <span class="text-caption text-medium-emphasis">{{ u.resident.number }}</span></template>
-                <span v-else class="text-medium-emphasis">—</span>
-              </td>
-              <td>
-                <template v-if="u.extra_permissions.length">
-                  <v-chip v-for="k in u.extra_permissions" :key="k" size="x-small" class="mr-1 mb-1">{{ permByKey[k]?.label || k }}</v-chip>
-                </template>
-                <span v-else class="text-medium-emphasis">—</span>
-              </td>
-              <td><v-chip size="small" :color="isActive(u) ? 'success' : 'grey'" variant="tonal">{{ isActive(u) ? 'Active' : 'Inactive' }}</v-chip></td>
-              <td class="text-right">
-                <v-menu>
-                  <template #activator="{ props }"><v-btn v-bind="props" icon="mdi-dots-vertical" size="small" variant="text" /></template>
-                  <v-list density="compact">
-                    <v-list-item prepend-icon="mdi-pencil-outline" title="Edit roles & profile" @click="openEdit(u)" />
-                    <v-list-item prepend-icon="mdi-lock-reset" title="Reset password" @click="resetPassword(u)" />
-                    <template v-if="u.id !== auth.user?.id">
-                      <v-list-item :prepend-icon="isActive(u) ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
-                        :title="isActive(u) ? 'Deactivate' : 'Activate'" @click="toggleStatus(u)" />
-                      <v-list-item prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="remove(u)" />
-                    </template>
-                  </v-list>
-                </v-menu>
-              </td>
-            </tr>
-          </tbody>
-        </v-table>
-      </v-card>
-    </template>
+        <p v-else-if="!rows.length" style="font-size: 13px; color: #999; padding: 32px 20px">
+          {{ emptyText }}
+        </p>
 
-    <!-- ───────────── Roles & access matrix ───────────── -->
-    <v-card v-else rounded="xl" elevation="0" border class="pa-2">
-      <div class="matrix-wrap">
-        <v-table density="compact">
+        <v-table v-else density="comfortable">
           <thead>
             <tr>
-              <th class="sticky-col">Feature</th>
-              <th v-for="r in meta.roles" :key="r.key" class="text-center" style="min-width:96px">
-                <div class="text-caption font-weight-bold">{{ r.label.replace(/ \(.*\)/, '') }}</div>
-                <div class="text-caption text-medium-emphasis">{{ r.group }}</div>
+              <th
+                v-for="col in tableColumns"
+                :key="col || 'actions'"
+                class="table-head"
+                :class="{ 'table-head--actions': !col }"
+              >
+                {{ col }}
               </th>
             </tr>
           </thead>
           <tbody>
-            <template v-for="[group, perms] in matrixGroups" :key="group">
-              <tr class="group-row"><td :colspan="meta.roles.length + 1">{{ group }}</td></tr>
-              <tr v-for="p in perms" :key="p.key">
-                <td class="sticky-col">{{ p.label }}<v-icon v-if="p.grantable" size="12" class="ml-1" title="Can be granted to an individual account">mdi-key-outline</v-icon></td>
-                <td v-for="r in meta.roles" :key="r.key" class="text-center">
-                  <v-icon v-if="r.permissions.includes(p.key)" size="18" color="success">mdi-check-circle</v-icon>
-                  <span v-else class="text-disabled">—</span>
-                </td>
-              </tr>
-            </template>
+            <tr v-for="u in rows" :key="u.id" class="table-row">
+              <td style="padding: 12px 5px">
+                <div style="font-size: 13px; font-weight: 500; color: #1a1a1a">
+                  {{ u.name }}<span v-if="u.id === auth.user?.id" style="font-size: 11px; color: #999"> (you)</span>
+                </div>
+                <div style="font-size: 11px; color: #999">{{ u.email }}</div>
+              </td>
+              <td style="padding: 12px 8px">
+                <v-chip
+                  v-for="r in u.roles"
+                  :key="r"
+                  size="small"
+                  variant="tonal"
+                  class="mr-1 my-1 small-chip"
+                  :color="groupColor[roleByKey[r]?.group] || 'default'"
+                >
+                  {{ roleByKey[r]?.label || r }}
+                </v-chip>
+              </td>
+              <td style="font-size: 12px; color: #666; padding: 12px 8px">
+                <template v-if="u.resident">
+                  {{ u.resident.name }}
+                  <span style="font-size: 11px; color: #999">{{ u.resident.number }}</span>
+                </template>
+                <span v-else>—</span>
+              </td>
+              <td style="padding: 12px 8px">
+                <template v-if="u.extra_permissions.length">
+                  <span v-for="k in u.extra_permissions" :key="k" class="info-chip mr-1 my-1">
+                    {{ permByKey[k]?.label || k }}
+                  </span>
+                </template>
+                <span v-else style="font-size: 12px; color: #666">—</span>
+              </td>
+              <td style="padding: 12px 8px">
+                <span class="status-chip" :class="isActive(u) ? 'status-chip--active' : 'status-chip--inactive'">
+                  {{ isActive(u) ? 'Active' : 'Inactive' }}
+                </span>
+              </td>
+
+              <!-- Actions -->
+              <td class="actions-cell">
+                <div class="row-actions">
+                  <v-menu>
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-dots-vertical"
+                        variant="text"
+                        density="comfortable"
+                        class="action-btn"
+                        aria-label="More actions"
+                      />
+                    </template>
+                    <v-list density="compact">
+                      <v-list-item prepend-icon="mdi-pencil-outline" @click="openEdit(u)">
+                        <v-list-item-title style="font-size: 13px">Edit roles &amp; profile</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item prepend-icon="mdi-lock-reset" @click="resetPassword(u)">
+                        <v-list-item-title style="font-size: 13px">Reset password</v-list-item-title>
+                      </v-list-item>
+                      <template v-if="u.id !== auth.user?.id">
+                        <v-list-item
+                          :prepend-icon="isActive(u) ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
+                          @click="toggleStatus(u)"
+                        >
+                          <v-list-item-title style="font-size: 13px">
+                            {{ isActive(u) ? 'Deactivate' : 'Activate' }}
+                          </v-list-item-title>
+                        </v-list-item>
+                        <v-list-item prepend-icon="mdi-delete-outline" base-color="error" @click="remove(u)">
+                          <v-list-item-title style="font-size: 13px">Delete</v-list-item-title>
+                        </v-list-item>
+                      </template>
+                    </v-list>
+                  </v-menu>
+                </div>
+              </td>
+            </tr>
           </tbody>
         </v-table>
-      </div>
-      <div class="text-caption text-medium-emphasis pa-4">
-        An account can hold several roles at once; it gets everything each role allows. <v-icon size="12">mdi-key-outline</v-icon> marks features
-        that can also be granted to a single account ("if authorized"). Role access is set in the backend <code>config/permissions.php</code>.
-      </div>
+      </v-card-text>
+    </v-card>
+
+    <!-- ───────────── Roles & access matrix ───────────── -->
+    <v-card v-else variant="flat" style="background: #ffffff; border-radius: 10px; box-shadow: none">
+      <v-card-text class="px-5 pt-5 pb-5">
+        <div class="matrix-wrap">
+          <v-table density="compact">
+            <thead>
+              <tr>
+                <th class="table-head sticky-col">Feature</th>
+                <th v-for="r in meta.roles" :key="r.key" class="table-head text-center" style="min-width: 96px">
+                  <div style="font-size: 11px; font-weight: 600; color: #1a1a1a">
+                    {{ r.label.replace(/ \(.*\)/, '') }}
+                  </div>
+                  <div style="font-size: 10.5px; color: #999">{{ r.group }}</div>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <template v-for="[group, perms] in matrixGroups" :key="group">
+                <tr class="group-row"><td :colspan="meta.roles.length + 1">{{ group }}</td></tr>
+                <tr v-for="p in perms" :key="p.key" class="table-row">
+                  <td class="sticky-col" style="font-size: 12px; color: #1a1a1a">
+                    {{ p.label }}
+                    <v-icon
+                      v-if="p.grantable"
+                      icon="mdi-key-outline"
+                      size="12"
+                      style="color: #f5a623; margin-left: 4px"
+                      title="Can be granted to an individual account"
+                    />
+                  </td>
+                  <td v-for="r in meta.roles" :key="r.key" class="text-center">
+                    <v-icon v-if="r.permissions.includes(p.key)" size="16" color="#27ae60">mdi-check-circle</v-icon>
+                    <span v-else style="color: #ccc">—</span>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </v-table>
+        </div>
+        <p style="font-size: 11px; color: #999; margin: 16px 0 0; line-height: 1.5">
+          An account can hold several roles at once; it gets everything each role allows.
+          <v-icon icon="mdi-key-outline" size="11" style="color: #f5a623" /> marks features that can also be
+          granted to a single account ("if authorized"). Role access is set in the backend
+          <code>config/permissions.php</code>.
+        </p>
+      </v-card-text>
     </v-card>
 
     <!-- ───────────── Create / edit dialog ───────────── -->
     <v-dialog v-model="dialog" max-width="660" persistent scrollable>
-      <v-card rounded="xl">
-        <v-card-title class="pt-5 px-6 font-weight-bold">{{ editing ? 'Edit account' : 'New account' }}</v-card-title>
-        <v-card-text class="px-6">
-          <v-alert v-if="formError" type="error" variant="tonal" density="compact" class="mb-4">{{ formError }}</v-alert>
+      <v-card style="border-radius: 10px">
+        <v-card-title style="font-size: 15px; font-weight: 600; padding: 18px 24px 4px">
+          {{ editing ? 'Edit account' : 'New account' }}
+        </v-card-title>
+        <v-card-text class="px-6 pt-3">
+          <v-alert
+            v-if="formError"
+            type="error" variant="tonal" density="compact" class="mb-4" style="font-size: 12.5px"
+          >{{ formError }}</v-alert>
 
           <!-- 1. Person -->
-          <div class="text-subtitle-2 mb-2">1 · Who is this?</div>
-          <v-alert v-if="resident" type="success" variant="tonal" density="compact" class="mb-3" icon="mdi-account-check-outline">
-            Linked to resident profile <strong>{{ resident.name }}</strong> ({{ resident.number }}<span v-if="resident.purok">, {{ resident.purok }}</span>)
-            <template v-if="!(editing && meta.resident_link_required)" #append><v-btn size="x-small" variant="text" @click="resident = null">Unlink</v-btn></template>
-          </v-alert>
-          <v-autocomplete v-else v-model:search="query" :items="found" :loading="searching" no-filter clearable
-            :no-data-text="query?.length >= 2 && !searching ? 'No resident found' : 'Type at least 2 letters'"
-            return-object :item-title="(r) => `${r.name} (${r.number})`" label="Link a resident profile (optional)"
-            hint="If this person already lives in the barangay, link their profile so there is only ever one account for them."
-            persistent-hint prepend-inner-icon="mdi-account-search" variant="outlined" density="comfortable"
-            :error-messages="searchError" :item-props="residentItemProps" @update:model-value="pickResident">
-          </v-autocomplete>
+          <p class="section-label">1 · Who is this?</p>
 
-          <v-alert v-if="duplicate" type="warning" variant="tonal" density="compact" class="my-3">
-            <strong>{{ duplicate.name }}</strong> already has an account ({{ duplicate.account.email }}). Add the new role to that account instead of creating a second one.
-            <template #append><v-btn size="small" variant="outlined" @click="editExisting(duplicate.account)">Edit that account</v-btn></template>
+          <v-alert
+            v-if="resident"
+            type="success" variant="tonal" density="compact" class="mb-3" style="font-size: 12.5px"
+            icon="mdi-account-check-outline"
+          >
+            Linked to resident profile <strong>{{ resident.name }}</strong>
+            ({{ resident.number }}<span v-if="resident.purok">, {{ resident.purok }}</span>)
+            <template v-if="!(editing && meta.resident_link_required)" #append>
+              <v-btn size="x-small" variant="text" style="text-transform: none" @click="resident = null">Unlink</v-btn>
+            </template>
           </v-alert>
 
-          <v-row dense class="mt-2">
-            <v-col cols="12" sm="6"><v-text-field v-model="form.name" label="Full name" variant="outlined" density="comfortable" :error-messages="errors.name" /></v-col>
-            <v-col cols="12" sm="6"><v-text-field v-model="form.email" type="email" label="Email (login)" variant="outlined" density="comfortable" :error-messages="errors.email" /></v-col>
+          <div v-else class="field-block">
+            <label class="field-label">Link a resident profile (optional)</label>
+            <v-autocomplete
+              v-model:search="query"
+              :items="found"
+              :loading="searching"
+              no-filter
+              clearable
+              return-object
+              :item-title="(r) => `${r.name} (${r.number})`"
+              :item-props="residentItemProps"
+              :no-data-text="query?.length >= 2 && !searching ? 'No resident found' : 'Type at least 2 letters'"
+              placeholder="Search resident by name"
+              prepend-inner-icon="mdi-account-search"
+              variant="outlined"
+              density="compact"
+              hide-details="auto"
+              class="filter-input"
+              :error-messages="searchError"
+              @update:model-value="pickResident"
+            />
+            <p class="field-hint">
+              If this person already lives in the barangay, link their profile so there is only ever one account for them.
+            </p>
+          </div>
+
+          <v-alert
+            v-if="duplicate"
+            type="warning" variant="tonal" density="compact" class="mb-3" style="font-size: 12.5px"
+          >
+            <strong>{{ duplicate.name }}</strong> already has an account ({{ duplicate.account.email }}).
+            Add the new role to that account instead of creating a second one.
+            <template #append>
+              <v-btn size="small" variant="outlined" style="text-transform: none" @click="editExisting(duplicate.account)">
+                Edit that account
+              </v-btn>
+            </template>
+          </v-alert>
+
+          <v-row dense>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Full name</label>
+                <v-text-field
+                  v-model="form.name"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.name"
+                />
+              </div>
+            </v-col>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Email (login)</label>
+                <v-text-field
+                  v-model="form.email"
+                  type="email"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.email"
+                />
+              </div>
+            </v-col>
           </v-row>
 
           <!-- 2. Roles -->
-          <div class="text-subtitle-2 mt-2 mb-2">2 · Roles on this one account</div>
-          <v-switch v-model="form.isResident" color="#0f1e3d" inset hide-details density="compact"
-            label="Resident — can use resident services (document requests, appointments, request status)" />
-          <v-select v-model="form.officeRoles" :items="officeRoleItems" multiple chips closable-chips clearable
-            label="Barangay roles (optional)" hint="Official, health worker or staff role. Pick more than one if the person holds several."
-            persistent-hint variant="outlined" density="comfortable" class="mt-3" :error-messages="errors.roles" />
+          <p class="section-label mt-2">2 · Roles on this one account</p>
+
+          <v-switch
+            v-model="form.isResident"
+            color="#0f1e3d"
+            inset
+            hide-details
+            density="compact"
+            class="compact-check"
+            label="Resident — can use resident services (document requests, appointments, request status)"
+          />
+
+          <div class="field-block mt-3">
+            <label class="field-label">Barangay roles (optional)</label>
+            <v-select
+              v-model="form.officeRoles"
+              :items="officeRoleItems"
+              multiple
+              chips
+              closable-chips
+              clearable
+              variant="outlined"
+              density="compact"
+              hide-details="auto"
+              class="filter-input"
+              :error-messages="errors.roles"
+            />
+            <p class="field-hint">
+              Official, health worker or staff role. Pick more than one if the person holds several.
+            </p>
+          </div>
 
           <v-expand-transition>
-            <div v-if="effectivePerms.length" class="role-box pa-4 mt-3">
-              <div class="text-caption text-medium-emphasis mb-2">This account will be able to:</div>
-              <v-chip v-for="k in effectivePerms" :key="k" size="x-small" class="mr-1 mb-1" variant="tonal">{{ permByKey[k]?.label || k }}</v-chip>
+            <div v-if="effectivePerms.length" class="role-box">
+              <div style="font-size: 11px; color: #999; margin-bottom: 8px">This account will be able to:</div>
+              <span v-for="k in effectivePerms" :key="k" class="info-chip mr-1 mb-1">
+                {{ permByKey[k]?.label || k }}
+              </span>
             </div>
           </v-expand-transition>
 
           <div v-if="extraChoices.length" class="mt-4">
-            <div class="text-subtitle-2 mb-1">Additional authorizations <span class="text-caption text-medium-emphasis">(optional — "if authorized")</span></div>
-            <v-checkbox v-for="p in extraChoices" :key="p.key" v-model="form.extra_permissions" :value="p.key"
-              :label="p.label" hide-details density="compact" />
+            <p class="section-label" style="margin-bottom: 4px">
+              Additional authorizations
+              <span style="font-weight: 400; color: #999">(optional — "if authorized")</span>
+            </p>
+            <v-checkbox
+              v-for="p in extraChoices"
+              :key="p.key"
+              v-model="form.extra_permissions"
+              :value="p.key"
+              :label="p.label"
+              hide-details
+              density="compact"
+              class="compact-check"
+            />
           </div>
 
-          <v-text-field v-if="!editing" v-model="form.password" type="text" label="Temporary password (optional)"
-            hint="Leave blank to generate one automatically." persistent-hint variant="outlined" density="comfortable"
-            class="mt-4" :error-messages="errors.password" />
+          <div v-if="!editing" class="field-block mt-4">
+            <label class="field-label">Temporary password (optional)</label>
+            <v-text-field
+              v-model="form.password"
+              type="text"
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="errors.password"
+            />
+            <p class="field-hint">Leave blank to generate one automatically.</p>
+          </div>
         </v-card-text>
-        <v-card-actions class="px-6 pb-5">
+
+        <v-card-actions class="px-6 pb-4 pt-2">
           <v-spacer />
-          <v-btn variant="text" @click="dialog = false">Cancel</v-btn>
-          <v-btn color="#0f1e3d" variant="flat" :loading="saving" @click="save">{{ editing ? 'Save changes' : 'Create account' }}</v-btn>
+          <v-btn variant="text" class="dialog-btn" @click="dialog = false">Cancel</v-btn>
+          <v-btn color="#0f1e3d" variant="flat" class="dialog-btn" :loading="saving" @click="save">
+            {{ editing ? 'Save changes' : 'Create account' }}
+          </v-btn>
         </v-card-actions>
       </v-card>
     </v-dialog>
 
     <!-- Temporary password (shown once) -->
-    <v-dialog :model-value="!!created" max-width="460" persistent>
-      <v-card v-if="created" rounded="xl" class="pa-2">
-        <v-card-title class="font-weight-bold">Temporary password</v-card-title>
-        <v-card-text>
-          <p class="mb-3">Give this password to <strong>{{ created.name }}</strong>. It is shown only once.</p>
-          <v-text-field :model-value="created.password" readonly variant="outlined" density="comfortable" hide-details
-            append-inner-icon="mdi-content-copy" @click:append-inner="copyPassword" />
+    <v-dialog :model-value="!!created" max-width="440" persistent>
+      <v-card v-if="created" style="border-radius: 10px">
+        <v-card-title style="font-size: 15px; font-weight: 600; padding: 18px 24px 4px">
+          Temporary password
+        </v-card-title>
+        <v-card-text class="px-6 pb-2">
+          <p style="font-size: 12.5px; color: #666; margin: 0 0 14px; line-height: 1.5">
+            Give this password to
+            <strong style="color: #1a1a1a; font-weight: 500">{{ created.name }}</strong>.
+            It is shown only once.
+          </p>
+          <div class="field-block" style="margin-bottom: 0">
+            <label class="field-label">Password</label>
+            <v-text-field
+              :model-value="created.password"
+              readonly
+              variant="outlined"
+              density="compact"
+              hide-details
+              class="filter-input"
+              append-inner-icon="mdi-content-copy"
+              @click:append-inner="copyPassword"
+            />
+          </div>
         </v-card-text>
-        <v-card-actions><v-spacer /><v-btn color="#0f1e3d" variant="flat" @click="created = null">Done</v-btn></v-card-actions>
+        <v-card-actions class="px-6 pb-4 pt-2">
+          <v-spacer />
+          <v-btn color="#0f1e3d" variant="flat" class="dialog-btn" @click="created = null">Done</v-btn>
+        </v-card-actions>
       </v-card>
     </v-dialog>
 
@@ -394,9 +653,213 @@ const matrixGroups = computed(() => {
 </template>
 
 <style scoped>
-.role-box { background: #f6f7fa; border-radius: 12px; }
-.matrix-wrap { overflow-x: auto; }
-.group-row td { background: #f4f2ed; font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #0f1e3d; }
-.sticky-col { position: sticky; left: 0; background: #fff; min-width: 230px; z-index: 1; }
-.group-row .sticky-col { background: #f4f2ed; }
+/* ── Filters / fields ── */
+.filter-input :deep(.v-field__input),
+.filter-input :deep(input),
+.filter-input :deep(.v-select__selection-text),
+.filter-input :deep(.v-field__prepend-inner .v-icon) {
+  font-size: 12.5px;
+}
+
+.filter-input :deep(.v-field__input) {
+  min-height: 36px;
+}
+
+.field-block {
+  margin-bottom: 16px;
+}
+
+.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  color: #555;
+  margin-bottom: 6px;
+}
+
+.field-hint {
+  font-size: 11px;
+  color: #999;
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0 0 10px;
+}
+
+.compact-check :deep(.v-label) {
+  font-size: 12.5px;
+  opacity: 1;
+  color: #444;
+}
+
+/* ── Buttons ── */
+.new-btn {
+  height: 36px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 8px;
+}
+
+.dialog-btn {
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 8px;
+}
+
+.type-toggle {
+  height: 36px;
+  border-radius: 8px;
+}
+
+.type-toggle :deep(.v-btn) {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Tabs ── */
+.page-tabs :deep(.v-tab) {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Table ── */
+.table-head {
+  font-size: 11px;
+  font-weight: 500;
+  color: #999;
+  border-bottom: 1px solid #f0ede3;
+  padding: 0 8px 8px;
+  text-transform: none;
+  letter-spacing: 0;
+  text-align: left;
+}
+
+.table-head--actions {
+  width: 60px;
+}
+
+.table-row td {
+  vertical-align: middle;
+  border-bottom: 1px solid #f2f2f2;
+}
+
+.table-row:last-child td {
+  border-bottom: none;
+}
+
+.table-row:hover {
+  background: #fafbfc;
+}
+
+/* ── Chips ── */
+.small-chip {
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.status-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.status-chip--active {
+  background: #e8f5e9;
+  color: #27ae60;
+}
+
+.status-chip--inactive {
+  background: #f1f3f7;
+  color: #666;
+}
+
+.info-chip {
+  display: inline-block;
+  font-size: 11px;
+  color: #1a1a1a;
+  background: #f7f5f0;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+/* ── Row actions ── */
+.actions-cell {
+  padding: 8px 5px;
+  width: 60px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #8a8f98;
+  transition: background 0.15s, color 0.15s;
+}
+
+.action-btn :deep(.v-icon) {
+  font-size: 18px;
+}
+
+.action-btn:hover {
+  background: #f1f3f7;
+  color: #0f1e3d;
+}
+
+/* ── Dialog ── */
+.role-box {
+  background: #f7f5f0;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-top: 12px;
+}
+
+/* ── Access matrix ── */
+.matrix-wrap {
+  overflow-x: auto;
+}
+
+.group-row td {
+  background: #f7f5f0;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #0f1e3d;
+  padding: 8px;
+}
+
+.sticky-col {
+  position: sticky;
+  left: 0;
+  background: #fff;
+  min-width: 230px;
+  z-index: 1;
+}
+
+.group-row .sticky-col {
+  background: #f7f5f0;
+}
 </style>
