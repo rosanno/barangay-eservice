@@ -22,7 +22,7 @@
               flex-shrink: 0;
             "
           >
-            <v-icon icon="mdi-building-columns" size="18" style="color: #0f1e3d" />
+          <v-icon icon="mdi-home-city-outline" size="20" color="white" />
           </div>
           <div>
             <div style="color: #ffffff; font-size: 13px; font-weight: 600; line-height: 1.2">
