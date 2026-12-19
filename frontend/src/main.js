@@ -77,6 +77,19 @@ router.beforeEach(async (to) => {
   }
 })
 
+const APP_NAME = 'Barangay E-Services'
+
+router.afterEach((to) => {
+  // Use the deepest matched route that defines a title (child overrides parent)
+  const meta = [...to.matched].reverse().find((r) => r.meta.title || r.meta.titleKey)?.meta
+
+  const title = meta?.titleKey
+    ? i18n.global.t(meta.titleKey)   // translated title
+    : meta?.title                    // plain title
+
+  document.title = title ? `${title} | ${APP_NAME}` : APP_NAME
+})
+
 const app = createApp(App)
 
 app.use(createPinia())
