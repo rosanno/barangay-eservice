@@ -58,8 +58,9 @@
             <tr>
               <th
                 v-for="col in tableColumns"
-                :key="col.label"
+                :key="col.label || 'actions'"
                 class="table-head"
+                :class="{ 'table-head--actions': !col.label }"
                 :style="{ textAlign: col.align || 'left' }"
               >
                 {{ col.label }}
@@ -96,11 +97,31 @@
                   {{ purok.is_active ? 'Active' : 'Inactive' }}
                 </span>
               </td>
-              <td style="padding: 12px 8px; text-align: right; white-space: nowrap">
-                <button type="button" class="view-link" @click="openEdit(purok)">Edit</button>
-                <button type="button" class="view-link view-link--danger" @click="confirmDelete(purok)">
-                  Delete
-                </button>
+
+              <!-- Actions -->
+              <td class="actions-cell">
+                <div class="row-actions">
+                  <v-menu content-class="action-menu">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-dots-vertical"
+                        variant="text"
+                        density="comfortable"
+                        class="action-btn"
+                        aria-label="More actions"
+                      />
+                    </template>
+                    <v-list density="compact">
+                      <v-list-item prepend-icon="mdi-pencil-outline" @click="openEdit(purok)">
+                        <v-list-item-title style="font-size: 13px">Edit</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item prepend-icon="mdi-delete-outline" base-color="error" @click="confirmDelete(purok)">
+                        <v-list-item-title style="font-size: 13px">Delete</v-list-item-title>
+                      </v-list-item>
+                    </v-list>
+                  </v-menu>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -343,6 +364,10 @@ onMounted(load)
   text-align: left;
 }
 
+.table-head--actions {
+  width: 60px;
+}
+
 .table-row {
   border-bottom: 1px solid #f7f5f0;
 }
@@ -358,25 +383,6 @@ onMounted(load)
   min-height: 36px;
 }
 
-.view-link {
-  background: none;
-  border: none;
-  font-size: 12px;
-  color: #0f1e3d;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0;
-  margin-left: 14px;
-}
-
-.view-link:first-child {
-  margin-left: 0;
-}
-
-.view-link--danger {
-  color: #c0392b;
-}
-
 .field-block {
   margin-bottom: 16px;
 }
@@ -387,5 +393,60 @@ onMounted(load)
   font-weight: 500;
   color: #555;
   margin-bottom: 6px;
+}
+
+/* ── Row actions ── */
+.actions-cell {
+  padding: 8px 5px;
+  width: 60px;
+}
+
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #8a8f98;
+  transition: background 0.15s, color 0.15s;
+}
+
+.action-btn :deep(.v-icon) {
+  font-size: 18px;
+}
+
+.action-btn:hover {
+  background: #f1f3f7;
+  color: #0f1e3d;
+}
+</style>
+
+<!-- Not scoped: the menu is rendered outside this component -->
+<style>
+.action-menu .v-list-item {
+  min-height: 34px;
+  padding-inline: 12px;
+}
+
+.action-menu .v-list-item__prepend {
+  --v-list-prepend-gap: 10px;
+  gap: 0;
+}
+
+.action-menu .v-list-item__prepend > .v-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 0;
+  margin-inline-end: 10px;
+  opacity: 0.8;
+}
+
+.action-menu .v-list-item__spacer {
+  width: 0;
 }
 </style>

@@ -48,7 +48,14 @@
         <v-table v-else density="comfortable">
           <thead>
             <tr>
-              <th v-for="col in tableColumns" :key="col" class="table-head">{{ col }}</th>
+              <th
+                v-for="col in tableColumns"
+                :key="col || 'actions'"
+                class="table-head"
+                :class="{ 'table-head--actions': !col }"
+              >
+                {{ col }}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -73,10 +80,28 @@
               <td style="font-size: 12px; color: #1a1a1a; padding: 12px 8px; text-align: center">
                 {{ resident.requestCount }}
               </td>
-              <td style="padding: 12px 8px; text-align: right">
-                <button type="button" class="view-link" @click="openRequestsList(resident)">
-                  View requests
-                </button>
+
+              <!-- Actions -->
+              <td class="actions-cell">
+                <div class="row-actions">
+                  <v-menu content-class="action-menu">
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-dots-vertical"
+                        variant="text"
+                        density="comfortable"
+                        class="action-btn"
+                        aria-label="More actions"
+                      />
+                    </template>
+                    <v-list density="compact">
+                      <v-list-item prepend-icon="mdi-file-document-outline" @click="openRequestsList(resident)">
+                        <v-list-item-title style="font-size: 13px">View requests</v-list-item-title>
+                      </v-list-item>
+                    </v-list>
+                  </v-menu>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -288,6 +313,10 @@ onMounted(() => loadResidents(1))
   text-align: left;
 }
 
+.table-head--actions {
+  width: 60px;
+}
+
 .table-row {
   border-bottom: 1px solid #f7f5f0;
 }
@@ -303,16 +332,36 @@ onMounted(() => loadResidents(1))
   min-height: 36px;
 }
 
-.view-link {
-  background: none;
-  border: none;
-  font-size: 12px;
-  color: #0f1e3d;
-  font-weight: 600;
-  cursor: pointer;
-  padding: 0;
+/* ── Row actions ── */
+.actions-cell {
+  padding: 8px 5px;
+  width: 60px;
 }
 
+.row-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.action-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #8a8f98;
+  transition: background 0.15s, color 0.15s;
+}
+
+.action-btn :deep(.v-icon) {
+  font-size: 18px;
+}
+
+.action-btn:hover {
+  background: #f1f3f7;
+  color: #0f1e3d;
+}
+
+/* ── Requests dialog ── */
 .resident-request-row {
   display: flex;
   align-items: center;
@@ -350,5 +399,31 @@ onMounted(() => loadResidents(1))
 .resident-request-row__tracking {
   font-size: 11px;
   color: #999;
+}
+</style>
+
+<!-- Not scoped: the menu is rendered outside this component -->
+<style>
+.action-menu .v-list-item {
+  min-height: 34px;
+  padding-inline: 12px;
+}
+
+.action-menu .v-list-item__prepend {
+  --v-list-prepend-gap: 10px;
+  gap: 0;
+}
+
+.action-menu .v-list-item__prepend > .v-icon {
+  font-size: 16px;
+  width: 16px;
+  height: 16px;
+  margin-inline-start: 0;
+  margin-inline-end: 10px;
+  opacity: 0.8;
+}
+
+.action-menu .v-list-item__spacer {
+  width: 0;
 }
 </style>
