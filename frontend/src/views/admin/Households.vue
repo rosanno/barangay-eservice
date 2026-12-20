@@ -1,13 +1,7 @@
 <script setup>
 import { ref, reactive, computed, watch, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
-import {
-  getHouseholds, getHousehold, getHouseholdStats,
-  updateHouseholdStatus, deleteHousehold, exportHouseholds,
-} from '@/api/household'
+import { getHouseholds, getHousehold, getHouseholdStats, exportHouseholds } from '@/api/household'
 import StatCard from '@/components/dashboard/StatCard.vue'
-
-const router = useRouter()
 
 // `cls` maps onto the same status-chip colors the other admin pages use.
 const STATUS = {
@@ -38,10 +32,6 @@ const filters = reactive({ search: '', status: '', purok: '', page: 1, per_page:
 const snackbar = reactive({ show: false, text: '', color: 'success' })
 
 const notify = (text, color = 'success') => Object.assign(snackbar, { show: true, text, color })
-
-// ── Navigation to the add / edit form ──
-const goAdd = () => router.push({ name: 'admin-household-new' })
-const goEdit = (row) => router.push({ name: 'admin-household-edit', params: { id: row.id } })
 
 async function load() {
   loading.value = true
@@ -86,41 +76,6 @@ async function openView(row) {
   viewDialog.value = true
   selected.value = null
   try { selected.value = await getHousehold(row.id) } catch { viewDialog.value = false; notify('Failed to load household', 'error') }
-}
-
-// ── Status actions ──
-const remarksDialog = reactive({ show: false, row: null, status: '', text: '', saving: false })
-
-async function setStatus(row, status, remarks = null) {
-  try {
-    await updateHouseholdStatus(row.id, status, remarks)
-    notify(`Household marked ${STATUS[status].label.toLowerCase()}`)
-    await Promise.all([load(), loadStats()])
-    if (viewDialog.value && selected.value?.id === row.id) selected.value = await getHousehold(row.id)
-  } catch (e) {
-    notify(e.response?.data?.message ?? 'Update failed', 'error')
-  }
-}
-
-function askRemarks(row, status) {
-  Object.assign(remarksDialog, { show: true, row, status, text: '' })
-}
-async function submitRemarks() {
-  if (!remarksDialog.text.trim()) return
-  remarksDialog.saving = true
-  await setStatus(remarksDialog.row, remarksDialog.status, remarksDialog.text.trim())
-  remarksDialog.saving = false
-  remarksDialog.show = false
-}
-
-const deleteDialog = reactive({ show: false, row: null })
-async function confirmDelete() {
-  try {
-    await deleteHousehold(deleteDialog.row.id)
-    notify('Household removed')
-    deleteDialog.show = false
-    await Promise.all([load(), loadStats()])
-  } catch { notify('Delete failed', 'error') }
 }
 
 async function doExport() {
@@ -184,13 +139,6 @@ onMounted(() => { load(); loadStats() })
           style="width: 150px"
           :menu-props="{ contentClass: 'filter-select-menu' }"
         />
-        <v-btn
-          style="background: #f5a623; color: #0f1e3d; text-transform: none; font-weight: 600"
-          prepend-icon="mdi-plus"
-          @click="goAdd"
-        >
-          Add household
-        </v-btn>
         <v-btn
           style="background: #0f1e3d; color: #fff; text-transform: none"
           prepend-icon="mdi-download"
@@ -279,35 +227,12 @@ onMounted(() => { load(); loadStats() })
                         icon="mdi-eye-outline"
                         variant="text"
                         density="comfortable"
-                        class="action-btn"
+                        class="action-btn action-btn--sm"
                         aria-label="View details"
                         @click="openView(row)"
                       />
                     </template>
                   </v-tooltip>
-
-                  <v-menu>
-                    <template #activator="{ props }">
-                      <v-btn
-                        v-bind="props"
-                        icon="mdi-dots-vertical"
-                        variant="text"
-                        density="comfortable"
-                        class="action-btn"
-                        aria-label="More actions"
-                      />
-                    </template>
-                    <v-list density="compact">
-                      <v-list-item prepend-icon="mdi-square-edit-outline" title="Edit survey" @click="goEdit(row)" />
-                      <v-divider />
-                      <v-list-item v-if="row.status !== 'verified'" prepend-icon="mdi-check-circle-outline" title="Verify" @click="setStatus(row, 'verified')" />
-                      <v-list-item prepend-icon="mdi-pencil-outline" title="Request update" @click="askRemarks(row, 'needs_update')" />
-                      <v-list-item prepend-icon="mdi-close-circle-outline" title="Reject" @click="askRemarks(row, 'rejected')" />
-                      <v-list-item v-if="row.status !== 'inactive'" prepend-icon="mdi-home-off-outline" title="Mark inactive" @click="setStatus(row, 'inactive')" />
-                      <v-divider />
-                      <v-list-item prepend-icon="mdi-delete-outline" title="Delete" base-color="error" @click="Object.assign(deleteDialog, { show: true, row })" />
-                    </v-list>
-                  </v-menu>
                 </div>
               </td>
             </tr>
@@ -338,7 +263,7 @@ onMounted(() => { load(); loadStats() })
             <v-btn icon="mdi-close" variant="text" density="comfortable" class="action-btn" aria-label="Close" @click="viewDialog = false" />
           </div>
 
-          <v-card-text class="px-5 pb-2">
+          <v-card-text class="px-5 pb-5">
             <div v-if="selected.remarks" class="info-note">
               <v-icon icon="mdi-information-outline" size="15" />
               <span>{{ selected.remarks }}</span>
@@ -396,73 +321,7 @@ onMounted(() => { load(); loadStats() })
               </v-table>
             </div>
           </v-card-text>
-
-          <v-card-actions class="px-5 pb-5">
-            <v-btn variant="text" style="text-transform: none" prepend-icon="mdi-square-edit-outline" @click="goEdit(selected)">Edit</v-btn>
-            <v-spacer />
-            <v-btn variant="text" style="text-transform: none" @click="askRemarks(selected, 'needs_update')">Request update</v-btn>
-            <v-btn variant="text" color="error" style="text-transform: none" @click="askRemarks(selected, 'rejected')">Reject</v-btn>
-            <v-btn
-              v-if="selected.status !== 'verified'"
-              style="background: #0f1e3d; color: #fff; text-transform: none"
-              @click="setStatus(selected, 'verified')"
-            >
-              Verify
-            </v-btn>
-          </v-card-actions>
         </template>
-      </v-card>
-    </v-dialog>
-
-    <!-- ─── Remarks dialog ───────────────────────────────────────── -->
-    <v-dialog v-model="remarksDialog.show" max-width="420">
-      <v-card>
-        <v-card-title style="font-size: 15px">
-          {{ remarksDialog.status === 'rejected' ? 'Reject household' : 'Request an update' }}
-        </v-card-title>
-        <v-card-text>
-          <p style="font-size: 12px; color: #888; margin-bottom: 10px">
-            This is shown to the resident, so be specific about what needs fixing.
-          </p>
-          <v-textarea
-            v-model="remarksDialog.text"
-            variant="outlined"
-            density="compact"
-            rows="3"
-            placeholder="Remarks for the resident"
-            hide-details
-            autofocus
-          />
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="remarksDialog.show = false">Cancel</v-btn>
-          <v-btn
-            :color="remarksDialog.status === 'rejected' ? 'error' : undefined"
-            :variant="remarksDialog.status === 'rejected' ? 'flat' : undefined"
-            :style="remarksDialog.status === 'rejected' ? '' : 'background: #0f1e3d; color: #fff; text-transform: none'"
-            :loading="remarksDialog.saving"
-            :disabled="!remarksDialog.text.trim()"
-            @click="submitRemarks"
-          >
-            {{ remarksDialog.status === 'rejected' ? 'Reject' : 'Submit' }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <!-- ─── Delete dialog ────────────────────────────────────────── -->
-    <v-dialog v-model="deleteDialog.show" max-width="420">
-      <v-card>
-        <v-card-title style="font-size: 15px">Delete household?</v-card-title>
-        <v-card-text style="font-size: 13px; color: #555">
-          {{ deleteDialog.row?.household_number }} and its members will be removed from the census.
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="deleteDialog.show = false">Cancel</v-btn>
-          <v-btn color="error" variant="flat" @click="confirmDelete">Delete</v-btn>
-        </v-card-actions>
       </v-card>
     </v-dialog>
 
@@ -483,7 +342,7 @@ onMounted(() => { load(); loadStats() })
 /* Table */
 .table-head { font-size: 11px; font-weight: 500; color: #999; border-bottom: 1px solid #f0ede3; padding: 0 8px 8px; text-transform: none; letter-spacing: 0; text-align: left; }
 .table-head--center { text-align: center; }
-.table-head--actions { width: 84px; }
+.table-head--actions { width: 52px; }
 .table-row td { vertical-align: middle; border-bottom: 1px solid #f7f5f0; }
 .table-row:last-child td { border-bottom: none; }
 .table-row:hover { background: #fafbfc; }
@@ -494,7 +353,7 @@ onMounted(() => { load(); loadStats() })
 .filter-input :deep(.v-field__input) { min-height: 36px; }
 
 /* Row actions */
-.actions-cell { padding: 8px 5px; width: 84px; }
+.actions-cell { padding: 8px 5px; width: 52px; }
 .row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
 .action-btn { width: 32px; height: 32px; border-radius: 8px; color: #8a8f98; transition: background .15s, color .15s; }
 .action-btn .v-icon { font-size: 18px; }
@@ -509,7 +368,6 @@ onMounted(() => { load(); loadStats() })
 .detail-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 20px; padding: 14px 0; border-top: 1px solid #f0ede3; border-bottom: 1px solid #f0ede3; margin-bottom: 18px; }
 .detail { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .detail--wide2 { grid-column: span 2; }
-.detail--wide3 { grid-column: span 3; }
 .detail__label { font-size: 11px; color: #999; }
 .detail__value { font-size: 12.5px; font-weight: 500; color: #1a1a1a; }
 
@@ -521,11 +379,12 @@ onMounted(() => { load(); loadStats() })
 
 @media (max-width: 600px) {
   .detail-grid { grid-template-columns: 1fr 1fr; }
-  .detail--wide3 { grid-column: span 2; }
 }
 </style>
 
 <style>
 .filter-select-menu .v-list-item-title { font-size: 12.5px; }
 .filter-select-menu .v-list-item { min-height: 34px; }
+.action-btn--sm { width: 26px; height: 26px; }
+.action-btn--sm .v-icon { font-size: 15px; }
 </style>
