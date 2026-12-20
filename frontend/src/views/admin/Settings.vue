@@ -1,292 +1,63 @@
-<template>
-  <div>
-    <div class="d-flex align-center mb-4">
-      <v-icon icon="mdi-cog-outline" size="16" style="color: #f5a623; margin-right: 7px" />
-      <span style="font-size: 14px; font-weight: 600; color: #1a1a1a">Settings</span>
-    </div>
-
-    <v-tabs v-model="activeTab" class="settings-tabs">
-      <v-tab value="info">Barangay Information</v-tab>
-      <v-tab value="types">Document Types</v-tab>
-    </v-tabs>
-
-    <v-window v-model="activeTab" class="mt-5">
-      <!-- ─── Barangay Information ─────────────────────────────── -->
-      <v-window-item value="info">
-        <v-card variant="flat" style="background: #ffffff; border-radius: 10px; box-shadow: none; max-width: 560px">
-          <v-card-text class="pa-5">
-            <div v-if="infoLoading" class="d-flex justify-center py-10">
-              <v-progress-circular indeterminate size="24" color="#0f1e3d" />
-            </div>
-
-            <template v-else>
-              <div class="field-block">
-                <label class="field-label">Barangay Name <span class="req">*</span></label>
-                <v-text-field v-model="infoForm.name" density="compact" variant="outlined" hide-details />
-              </div>
-              <div class="field-block">
-                <label class="field-label">Address</label>
-                <v-text-field v-model="infoForm.address" density="compact" variant="outlined" hide-details />
-              </div>
-              <div class="grid-2">
-                <div class="field-block">
-                  <label class="field-label">Contact Number</label>
-                  <v-text-field v-model="infoForm.contact_number" density="compact" variant="outlined" hide-details />
-                </div>
-                <div class="field-block">
-                  <label class="field-label">Email</label>
-                  <v-text-field v-model="infoForm.email" type="email" density="compact" variant="outlined" hide-details />
-                </div>
-              </div>
-              <div class="field-block">
-                <label class="field-label">Office Hours</label>
-                <v-text-field
-                  v-model="infoForm.office_hours"
-                  density="compact"
-                  variant="outlined"
-                  placeholder="e.g. Mon–Fri, 8:00 AM – 5:00 PM"
-                  hide-details
-                />
-              </div>
-
-              <div class="d-flex justify-end mt-4">
-                <v-btn
-                  style="background: #0f1e3d; color: #fff; text-transform: none"
-                  :loading="infoSaving"
-                  :disabled="!infoForm.name.trim()"
-                  @click="saveInfo"
-                >
-                  Save changes
-                </v-btn>
-              </div>
-            </template>
-          </v-card-text>
-        </v-card>
-      </v-window-item>
-
-      <!-- ─── Document Types ────────────────────────────────────── -->
-      <v-window-item value="types">
-        <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
-          <v-text-field
-            v-model="typeSearch"
-            density="compact"
-            variant="outlined"
-            placeholder="Search document types"
-            prepend-inner-icon="mdi-magnify"
-            hide-details
-            class="filter-input"
-            style="width: 240px"
-          />
-          <v-btn
-            style="background: #0f1e3d; color: #fff; text-transform: none"
-            prepend-icon="mdi-plus"
-            @click="openCreateType"
-          >
-            Add document type
-          </v-btn>
-        </div>
-
-        <v-card variant="flat" style="background: #ffffff; border-radius: 10px; box-shadow: none">
-          <v-card-text class="px-5 pt-5 pb-5">
-            <div v-if="typesLoading" class="d-flex justify-center py-10">
-              <v-progress-circular indeterminate size="24" color="#0f1e3d" />
-            </div>
-
-            <p v-else-if="!filteredTypes.length" style="font-size: 13px; color: #999; padding: 32px 20px">
-              No document types match that search.
-            </p>
-
-            <v-table v-else density="comfortable">
-              <thead>
-                <tr>
-                  <th v-for="col in typeColumns" :key="col || 'actions'" class="table-head" :class="{ 'table-head--actions': !col }">
-                    {{ col }}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="type in filteredTypes" :key="type.id" class="table-row">
-                  <td style="font-size: 13px; font-weight: 500; color: #1a1a1a; padding: 12px 8px">
-                    {{ type.name }}
-                  </td>
-                  <td style="font-size: 11px; color: #999; padding: 12px 8px">{{ type.code }}</td>
-                  <td style="font-size: 12px; color: #666; padding: 12px 8px">
-                    {{ type.fee > 0 ? `₱${Number(type.fee).toFixed(2)}` : 'No fee' }}
-                  </td>
-                  <td style="font-size: 12px; color: #666; padding: 12px 8px">
-                    {{ type.processing_days }} {{ type.processing_days === 1 ? 'day' : 'days' }}
-                  </td>
-                  <td style="padding: 12px 8px">
-                    <span class="status-chip" :class="type.is_active ? 'status-approved' : 'status-rejected'">
-                      {{ type.is_active ? 'Active' : 'Inactive' }}
-                    </span>
-                  </td>
-                  <td class="actions-cell">
-                    <div class="row-actions">
-                      <v-tooltip text="Edit" location="top">
-                        <template #activator="{ props }">
-                          <v-btn
-                            v-bind="props"
-                            icon="mdi-pencil-outline"
-                            variant="text"
-                            density="comfortable"
-                            class="action-btn"
-                            @click="openEditType(type)"
-                          />
-                        </template>
-                      </v-tooltip>
-                      <v-tooltip :text="type.is_active ? 'Deactivate' : 'Activate'" location="top">
-                        <template #activator="{ props }">
-                          <v-btn
-                            v-bind="props"
-                            :icon="type.is_active ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
-                            variant="text"
-                            density="comfortable"
-                            class="action-btn"
-                            @click="toggleActive(type)"
-                          />
-                        </template>
-                      </v-tooltip>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </v-table>
-          </v-card-text>
-        </v-card>
-      </v-window-item>
-    </v-window>
-
-    <!-- ─── Add / edit document type dialog ─────────────────────── -->
-    <v-dialog v-model="typeDialog.open" max-width="480">
-      <v-card>
-        <v-card-title style="font-size: 15px">
-          {{ typeDialog.editing ? 'Edit document type' : 'Add document type' }}
-        </v-card-title>
-        <v-card-text>
-          <div class="field-block">
-            <label class="field-label">Code <span class="req">*</span></label>
-            <v-text-field
-              v-model="typeForm.code"
-              density="compact"
-              variant="outlined"
-              placeholder="e.g. BARANGAY_CLEARANCE"
-              hide-details
-            />
-          </div>
-          <div class="field-block">
-            <label class="field-label">Name <span class="req">*</span></label>
-            <v-text-field v-model="typeForm.name" density="compact" variant="outlined" hide-details />
-          </div>
-          <div class="field-block">
-            <label class="field-label">Description</label>
-            <v-textarea v-model="typeForm.description" density="compact" variant="outlined" rows="2" hide-details />
-          </div>
-          <div class="grid-2">
-            <div class="field-block">
-              <label class="field-label">Fee (₱) <span class="req">*</span></label>
-              <v-text-field v-model.number="typeForm.fee" type="number" min="0" step="0.01" density="compact" variant="outlined" hide-details />
-            </div>
-            <div class="field-block">
-              <label class="field-label">Processing Days <span class="req">*</span></label>
-              <v-text-field v-model.number="typeForm.processing_days" type="number" min="1" density="compact" variant="outlined" hide-details />
-            </div>
-          </div>
-          <div class="field-block">
-            <label class="field-label">Requirements</label>
-            <v-textarea
-              v-model="requirementsText"
-              density="compact"
-              variant="outlined"
-              rows="3"
-              placeholder="One requirement per line, e.g.&#10;Valid ID&#10;Proof of residency"
-              hide-details
-            />
-          </div>
-          <v-switch v-model="typeForm.is_active" label="Active (visible to residents)" color="#0f1e3d" hide-details />
-
-          <p v-if="typeDialog.error" style="font-size: 12px; color: #c0392b; margin-top: 10px">
-            {{ typeDialog.error }}
-          </p>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" @click="typeDialog.open = false">Cancel</v-btn>
-          <v-btn
-            style="background: #0f1e3d; color: #fff; text-transform: none"
-            :loading="typeDialog.submitting"
-            :disabled="!canSubmitType"
-            @click="submitType"
-          >
-            {{ typeDialog.editing ? 'Save changes' : 'Create' }}
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
-
-    <v-snackbar v-model="snackbar.open" :color="snackbar.color" timeout="3500">{{ snackbar.text }}</v-snackbar>
-  </div>
-</template>
-
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { fetchBarangaySettings, updateBarangaySettings } from '@/api/adminSettings'
 import { fetchAdminDocumentTypes, createDocumentType, updateDocumentType } from '@/api/adminDocumentTypes'
 
-const activeTab = ref('info')
-const snackbar = reactive({ open: false, text: '', color: 'success' })
-function notify(text, color = 'success') {
-  snackbar.text = text
-  snackbar.color = color
-  snackbar.open = true
-}
+const tab = ref('info')
+const toast = ref({ show: false, text: '', color: 'success' })
+const notify = (text, color = 'success') => (toast.value = { show: true, text, color })
 
-// ── Barangay Information ─────────────────────────────────────────────
+/* ---------- Barangay information ---------- */
 const infoLoading = ref(true)
 const infoSaving = ref(false)
-const infoForm = reactive({ name: '', address: '', contact_number: '', email: '', office_hours: '' })
+const infoErrors = ref({})
+const infoForm = ref({ name: '', address: '', contact_number: '', email: '', office_hours: '' })
 
 async function loadInfo() {
   infoLoading.value = true
   try {
     const data = await fetchBarangaySettings()
-    Object.assign(infoForm, {
+    infoForm.value = {
       name: data.name || '',
       address: data.address || '',
       contact_number: data.contact_number || '',
       email: data.email || '',
       office_hours: data.office_hours || '',
-    })
+    }
+  } catch {
+    notify('Failed to load barangay information.', 'error')
   } finally {
     infoLoading.value = false
   }
 }
 
 async function saveInfo() {
+  infoErrors.value = {}
   infoSaving.value = true
   try {
-    await updateBarangaySettings({ ...infoForm })
+    await updateBarangaySettings({ ...infoForm.value })
     notify('Barangay information updated.')
-  } catch (error) {
-    notify(error?.response?.data?.message || 'Could not save changes.', 'error')
+  } catch (e) {
+    infoErrors.value = e.response?.data?.errors || {}
+    notify(e.response?.data?.message || 'Could not save changes.', 'error')
   } finally {
     infoSaving.value = false
   }
 }
 
-// ── Document Types ───────────────────────────────────────────────────
-const typeColumns = ['Name', 'Code', 'Fee', 'Processing', 'Status', '']
-const typesLoading = ref(true)
+/* ---------- Document types: list ---------- */
+const tableColumns = ['Name', 'Code', 'Fee', 'Processing', 'Status', '']
 const types = ref([])
+const typesLoading = ref(true)
 const typeSearch = ref('')
 
 const filteredTypes = computed(() => {
-  if (!typeSearch.value.trim()) return types.value
   const term = typeSearch.value.trim().toLowerCase()
-  return types.value.filter(
-    (t) => t.name.toLowerCase().includes(term) || t.code.toLowerCase().includes(term)
-  )
+  if (!term) return types.value
+  return types.value.filter((t) => t.name.toLowerCase().includes(term) || t.code.toLowerCase().includes(term))
 })
+const emptyText = computed(() => (typeSearch.value ? 'No document types match that search.' : 'No document types yet.'))
+const isActive = (t) => t.is_active !== false
 
 async function loadTypes() {
   typesLoading.value = true
@@ -294,86 +65,84 @@ async function loadTypes() {
     types.value = await fetchAdminDocumentTypes()
   } catch {
     types.value = []
+    notify('Failed to load document types.', 'error')
   } finally {
     typesLoading.value = false
   }
 }
 
-const typeDialog = reactive({ open: false, editing: null, submitting: false, error: '' })
-const typeForm = reactive({
-  code: '',
-  name: '',
-  description: '',
-  fee: 0,
-  processing_days: 1,
-  is_active: true,
-})
+/* ---------- Document types: create / edit ---------- */
+const dialog = ref(false)
+const editing = ref(null)
+const saving = ref(false)
+const errors = ref({})
+const formError = ref('')
+
+const blank = () => ({ code: '', name: '', description: '', fee: 0, processing_days: 1, is_active: true })
+const form = ref(blank())
 const requirementsText = ref('')
 
-const canSubmitType = computed(
-  () => typeForm.code.trim() && typeForm.name.trim() && typeForm.fee >= 0 && typeForm.processing_days >= 1
+const canSubmit = computed(
+  () => form.value.code.trim() && form.value.name.trim() && form.value.fee >= 0 && form.value.processing_days >= 1
 )
 
-function openCreateType() {
-  typeDialog.editing = null
-  typeDialog.error = ''
-  Object.assign(typeForm, { code: '', name: '', description: '', fee: 0, processing_days: 1, is_active: true })
+function openCreate() {
+  editing.value = null
+  form.value = blank()
   requirementsText.value = ''
-  typeDialog.open = true
+  errors.value = {}; formError.value = ''
+  dialog.value = true
+}
+function openEdit(t) {
+  editing.value = t
+  form.value = {
+    code: t.code,
+    name: t.name,
+    description: t.description || '',
+    fee: Number(t.fee),
+    processing_days: t.processing_days,
+    is_active: isActive(t),
+  }
+  requirementsText.value = (t.requirements || []).join('\n')
+  errors.value = {}; formError.value = ''
+  dialog.value = true
 }
 
-function openEditType(type) {
-  typeDialog.editing = type
-  typeDialog.error = ''
-  Object.assign(typeForm, {
-    code: type.code,
-    name: type.name,
-    description: type.description || '',
-    fee: Number(type.fee),
-    processing_days: type.processing_days,
-    is_active: type.is_active,
-  })
-  requirementsText.value = (type.requirements || []).join('\n')
-  typeDialog.open = true
-}
-
-async function submitType() {
-  typeDialog.submitting = true
-  typeDialog.error = ''
+async function save() {
+  errors.value = {}; formError.value = ''
+  saving.value = true
   const payload = {
-    ...typeForm,
-    requirements: requirementsText.value
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean),
+    ...form.value,
+    requirements: requirementsText.value.split('\n').map((l) => l.trim()).filter(Boolean),
   }
   try {
-    if (typeDialog.editing) {
-      await updateDocumentType(typeDialog.editing.id, payload)
+    if (editing.value) {
+      await updateDocumentType(editing.value.id, payload)
       notify('Document type updated.')
     } else {
       await createDocumentType(payload)
       notify('Document type created.')
     }
-    typeDialog.open = false
-    await loadTypes()
-  } catch (error) {
-    typeDialog.error =
-      error?.response?.data?.message ||
-      Object.values(error?.response?.data?.errors || {})[0]?.[0] ||
+    dialog.value = false
+    loadTypes()
+  } catch (e) {
+    errors.value = e.response?.data?.errors || {}
+    formError.value =
+      e.response?.data?.message ||
+      Object.values(e.response?.data?.errors || {})[0]?.[0] ||
       'Could not save this document type.'
   } finally {
-    typeDialog.submitting = false
+    saving.value = false
   }
 }
 
-async function toggleActive(type) {
+async function toggleStatus(t) {
   try {
-    await updateDocumentType(type.id, { ...type, fee: Number(type.fee), is_active: !type.is_active })
-    notify(`${type.name} ${type.is_active ? 'deactivated' : 'activated'}.`)
-    await loadTypes()
-  } catch (error) {
-    notify(error?.response?.data?.message || 'Could not update this document type.', 'error')
+    await updateDocumentType(t.id, { ...t, fee: Number(t.fee), is_active: !isActive(t) })
+    notify(`${t.name} ${isActive(t) ? 'deactivated' : 'activated'}.`)
+    loadTypes()
+  } catch (e) {
+    notify(e.response?.data?.message || 'Could not update this document type.', 'error')
   }
 }
 
@@ -383,13 +152,347 @@ onMounted(() => {
 })
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<template>
+  <div>
+    <!-- ─── Header + filters ─────────────────────────────────────── -->
+    <div class="d-flex flex-wrap align-center justify-space-between mb-4 ga-3">
+      <div>
+        <div class="d-flex align-center">
+          <v-icon icon="mdi-cog-outline" size="16" style="color: #f5a623; margin-right: 7px" />
+          <span style="font-size: 14px; font-weight: 600; color: #1a1a1a">Settings</span>
+        </div>
+        <p style="font-size: 11px; color: #aaa; margin: 2px 0 0 23px">
+          {{ tab === 'info' ? 'Barangay profile' : `${types.length} document types` }}
+        </p>
+      </div>
+
+      <div v-if="tab === 'types'" class="d-flex flex-wrap align-center ga-2">
+        <v-text-field
+          v-model="typeSearch"
+          density="compact"
+          variant="outlined"
+          placeholder="Search name or code"
+          prepend-inner-icon="mdi-magnify"
+          hide-details
+          clearable
+          class="filter-input"
+          style="width: 250px"
+        />
+        <v-btn
+          variant="flat"
+          color="#0f1e3d"
+          prepend-icon="mdi-file-plus-outline"
+          class="new-btn"
+          @click="openCreate"
+        >
+          Add document type
+        </v-btn>
+      </div>
+    </div>
+
+    <v-tabs v-model="tab" color="#0f1e3d" density="compact" class="page-tabs mb-4">
+      <v-tab value="info">Barangay information</v-tab>
+      <v-tab value="types">Document types</v-tab>
+    </v-tabs>
+
+    <!-- ───────────── Barangay information ───────────── -->
+    <v-card
+      v-if="tab === 'info'"
+      variant="flat"
+      style="background: #ffffff; border-radius: 10px; box-shadow: none; max-width: 600px"
+    >
+      <v-card-text class="px-5 pt-5 pb-5">
+        <div v-if="infoLoading" class="d-flex justify-center py-10">
+          <v-progress-circular indeterminate size="24" color="#0f1e3d" />
+        </div>
+
+        <template v-else>
+          <p class="section-label">Barangay profile</p>
+
+          <div class="field-block">
+            <label class="field-label">Barangay name <span class="req">*</span></label>
+            <v-text-field
+              v-model="infoForm.name"
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="infoErrors.name"
+            />
+          </div>
+          <div class="field-block">
+            <label class="field-label">Address</label>
+            <v-text-field
+              v-model="infoForm.address"
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="infoErrors.address"
+            />
+          </div>
+
+          <v-row dense>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Contact number</label>
+                <v-text-field
+                  v-model="infoForm.contact_number"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="infoErrors.contact_number"
+                />
+              </div>
+            </v-col>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Email</label>
+                <v-text-field
+                  v-model="infoForm.email"
+                  type="email"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="infoErrors.email"
+                />
+              </div>
+            </v-col>
+          </v-row>
+
+          <div class="field-block">
+            <label class="field-label">Office hours</label>
+            <v-text-field
+              v-model="infoForm.office_hours"
+              placeholder="e.g. Mon–Fri, 8:00 AM – 5:00 PM"
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="infoErrors.office_hours"
+            />
+            <p class="field-hint">Shown to residents on the portal and in appointment confirmations.</p>
+          </div>
+
+          <div class="d-flex justify-end mt-2">
+            <v-btn
+              color="#0f1e3d"
+              variant="flat"
+              class="dialog-btn"
+              :loading="infoSaving"
+              :disabled="!infoForm.name.trim()"
+              @click="saveInfo"
+            >
+              Save changes
+            </v-btn>
+          </div>
+        </template>
+      </v-card-text>
+    </v-card>
+
+    <!-- ───────────── Document types ───────────── -->
+    <v-card v-else variant="flat" style="background: #ffffff; border-radius: 10px; box-shadow: none">
+      <v-card-text class="px-5 pt-5 pb-5">
+        <div v-if="typesLoading" class="d-flex justify-center py-10">
+          <v-progress-circular indeterminate size="24" color="#0f1e3d" />
+        </div>
+
+        <p v-else-if="!filteredTypes.length" style="font-size: 13px; color: #999; padding: 32px 20px">
+          {{ emptyText }}
+        </p>
+
+        <v-table v-else density="comfortable">
+          <thead>
+            <tr>
+              <th
+                v-for="col in tableColumns"
+                :key="col || 'actions'"
+                class="table-head"
+                :class="{ 'table-head--actions': !col }"
+              >
+                {{ col }}
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="t in filteredTypes" :key="t.id" class="table-row">
+              <td style="padding: 12px 5px">
+                <div style="font-size: 13px; font-weight: 500; color: #1a1a1a">{{ t.name }}</div>
+                <div v-if="t.description" class="desc-line">{{ t.description }}</div>
+              </td>
+              <td style="padding: 12px 8px">
+                <span class="info-chip">{{ t.code }}</span>
+              </td>
+              <td style="font-size: 12px; color: #666; padding: 12px 8px">
+                {{ t.fee > 0 ? `₱${Number(t.fee).toFixed(2)}` : 'No fee' }}
+              </td>
+              <td style="font-size: 12px; color: #666; padding: 12px 8px">
+                {{ t.processing_days }} {{ t.processing_days === 1 ? 'day' : 'days' }}
+              </td>
+              <td style="padding: 12px 8px">
+                <span class="status-chip" :class="isActive(t) ? 'status-chip--active' : 'status-chip--inactive'">
+                  {{ isActive(t) ? 'Active' : 'Inactive' }}
+                </span>
+              </td>
+
+              <!-- Actions -->
+              <td class="actions-cell">
+                <div class="row-actions">
+                  <v-menu>
+                    <template #activator="{ props }">
+                      <v-btn
+                        v-bind="props"
+                        icon="mdi-dots-vertical"
+                        variant="text"
+                        density="comfortable"
+                        class="action-btn"
+                        aria-label="More actions"
+                      />
+                    </template>
+                    <v-list density="compact" class="action-menu">
+                      <v-list-item prepend-icon="mdi-pencil-outline" @click="openEdit(t)">
+                        <v-list-item-title style="font-size: 13px">Edit</v-list-item-title>
+                      </v-list-item>
+                      <v-list-item
+                        :prepend-icon="isActive(t) ? 'mdi-eye-off-outline' : 'mdi-eye-outline'"
+                        @click="toggleStatus(t)"
+                      >
+                        <v-list-item-title style="font-size: 13px">
+                          {{ isActive(t) ? 'Deactivate' : 'Activate' }}
+                        </v-list-item-title>
+                      </v-list-item>
+                    </v-list>
+                  </v-menu>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </v-table>
+      </v-card-text>
+    </v-card>
+
+    <!-- ───────────── Create / edit dialog ───────────── -->
+    <v-dialog v-model="dialog" max-width="520" persistent scrollable>
+      <v-card style="border-radius: 10px">
+        <v-card-title style="font-size: 15px; font-weight: 600; padding: 18px 24px 4px">
+          {{ editing ? 'Edit document type' : 'Add document type' }}
+        </v-card-title>
+        <v-card-text class="px-6 pt-3">
+          <v-alert
+            v-if="formError"
+            type="error" variant="tonal" density="compact" class="mb-4" style="font-size: 12.5px"
+          >{{ formError }}</v-alert>
+
+          <p class="section-label">1 · Details</p>
+
+          <v-row dense>
+            <v-col cols="12" sm="5">
+              <div class="field-block">
+                <label class="field-label">Code <span class="req">*</span></label>
+                <v-text-field
+                  v-model="form.code"
+                  placeholder="BARANGAY_CLEARANCE"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.code"
+                />
+              </div>
+            </v-col>
+            <v-col cols="12" sm="7">
+              <div class="field-block">
+                <label class="field-label">Name <span class="req">*</span></label>
+                <v-text-field
+                  v-model="form.name"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.name"
+                />
+              </div>
+            </v-col>
+          </v-row>
+
+          <div class="field-block">
+            <label class="field-label">Description</label>
+            <v-textarea
+              v-model="form.description"
+              rows="2"
+              auto-grow
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="errors.description"
+            />
+          </div>
+
+          <p class="section-label mt-2">2 · Fee &amp; processing</p>
+
+          <v-row dense>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Fee (₱) <span class="req">*</span></label>
+                <v-text-field
+                  v-model.number="form.fee"
+                  type="number" min="0" step="0.01"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.fee"
+                />
+              </div>
+            </v-col>
+            <v-col cols="12" sm="6">
+              <div class="field-block">
+                <label class="field-label">Processing days <span class="req">*</span></label>
+                <v-text-field
+                  v-model.number="form.processing_days"
+                  type="number" min="1"
+                  variant="outlined" density="compact" hide-details="auto" class="filter-input"
+                  :error-messages="errors.processing_days"
+                />
+              </div>
+            </v-col>
+          </v-row>
+
+          <div class="field-block">
+            <label class="field-label">Requirements</label>
+            <v-textarea
+              v-model="requirementsText"
+              rows="3"
+              auto-grow
+              placeholder="Valid ID&#10;Proof of residency"
+              variant="outlined" density="compact" hide-details="auto" class="filter-input"
+              :error-messages="errors.requirements"
+            />
+            <p class="field-hint">One requirement per line.</p>
+          </div>
+
+          <p class="section-label mt-2">3 · Visibility</p>
+
+          <v-switch
+            v-model="form.is_active"
+            color="#0f1e3d"
+            inset
+            hide-details
+            density="compact"
+            class="compact-check"
+            label="Active — residents can request this document"
+          />
+        </v-card-text>
+
+        <v-card-actions class="px-6 pb-4 pt-2">
+          <v-spacer />
+          <v-btn variant="text" class="dialog-btn" @click="dialog = false">Cancel</v-btn>
+          <v-btn
+            color="#0f1e3d"
+            variant="flat"
+            class="dialog-btn"
+            :loading="saving"
+            :disabled="!canSubmit"
+            @click="save"
+          >
+            {{ editing ? 'Save changes' : 'Create' }}
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
+
+    <v-snackbar v-model="toast.show" :color="toast.color" timeout="3000">{{ toast.text }}</v-snackbar>
+  </div>
+</template>
 
 <style scoped>
-.settings-tabs :deep(.v-tab) {
-  text-transform: none;
-  font-size: 13px;
-  letter-spacing: 0;
+/* ── Filters / fields ── */
+.filter-input :deep(.v-field__input),
+.filter-input :deep(input),
+.filter-input :deep(textarea),
+.filter-input :deep(.v-select__selection-text),
+.filter-input :deep(.v-field__prepend-inner .v-icon) {
+  font-size: 12.5px;
+}
+
+.filter-input :deep(.v-field__input) {
+  min-height: 36px;
 }
 
 .field-block {
@@ -404,16 +507,58 @@ onMounted(() => {
   margin-bottom: 6px;
 }
 
+.field-hint {
+  font-size: 11px;
+  color: #999;
+  margin: 6px 0 0;
+  line-height: 1.4;
+}
+
+.section-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1a1a1a;
+  margin: 0 0 10px;
+}
+
 .req {
   color: #c0392b;
 }
 
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+.compact-check :deep(.v-label) {
+  font-size: 12.5px;
+  opacity: 1;
+  color: #444;
 }
 
+/* ── Buttons ── */
+.new-btn {
+  height: 36px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 8px;
+}
+
+.dialog-btn {
+  height: 34px;
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: 8px;
+}
+
+/* ── Tabs ── */
+.page-tabs :deep(.v-tab) {
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ── Table ── */
 .table-head {
   font-size: 11px;
   font-weight: 500;
@@ -426,12 +571,12 @@ onMounted(() => {
 }
 
 .table-head--actions {
-  width: 80px;
+  width: 60px;
 }
 
 .table-row td {
   vertical-align: middle;
-  border-bottom: 1px solid #f7f5f0;
+  border-bottom: 1px solid #f2f2f2;
 }
 
 .table-row:last-child td {
@@ -442,21 +587,54 @@ onMounted(() => {
   background: #fafbfc;
 }
 
-.filter-input :deep(.v-field__input),
-.filter-input :deep(input) {
-  font-size: 12.5px;
+.desc-line {
+  font-size: 11px;
+  color: #999;
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
+/* ── Chips ── */
+.status-chip {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 500;
+  padding: 3px 10px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.status-chip--active {
+  background: #e8f5e9;
+  color: #27ae60;
+}
+
+.status-chip--inactive {
+  background: #f1f3f7;
+  color: #666;
+}
+
+.info-chip {
+  display: inline-block;
+  font-size: 11px;
+  color: #1a1a1a;
+  background: #f7f5f0;
+  padding: 3px 10px;
+  border-radius: 999px;
+}
+
+/* ── Row actions ── */
 .actions-cell {
   padding: 8px 5px;
-  width: 80px;
+  width: 60px;
 }
 
 .row-actions {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
 }
 
 .action-btn {
@@ -467,7 +645,7 @@ onMounted(() => {
   transition: background 0.15s, color 0.15s;
 }
 
-.action-btn .v-icon {
+.action-btn :deep(.v-icon) {
   font-size: 18px;
 }
 
@@ -476,9 +654,18 @@ onMounted(() => {
   color: #0f1e3d;
 }
 
-@media (max-width: 600px) {
-  .grid-2 {
-    grid-template-columns: 1fr;
-  }
+.action-menu :deep(.v-list-item__prepend .v-icon) {
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+.action-menu :deep(.v-list-item__prepend) {
+  width: auto;
+  margin-inline-end: 10px;
+}
+
+/* Vuetify adds a spacer element after the icon; remove it */
+.action-menu :deep(.v-list-item__spacer) {
+  width: 0;
 }
 </style>
