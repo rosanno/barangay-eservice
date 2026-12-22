@@ -465,7 +465,7 @@ const fmtFull = (iso) => (iso ? new Date(iso).toLocaleString('en-PH', { dateStyl
   </div>
 </template>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 <style scoped src="./StaffadminsCss.css"></style>
 <style scoped src="./RequestsCss.css"></style>
 

@@ -31,6 +31,7 @@
           hide-details
           class="filter-input"
           style="width: 140px"
+          :menu-props="{ contentClass: 'filter-select-menu' }"
         />
         <v-btn
           style="background: #0f1e3d; color: #fff; text-transform: none"
@@ -130,76 +131,7 @@
     </v-card>
 
     <!-- ─── Create / Edit dialog ────────────────────────────────── -->
-    <v-dialog v-model="dialog" max-width="520">
-      <v-card>
-        <v-card-title class="d-flex align-center justify-space-between" style="font-size: 14px; font-weight: 600">
-          {{ selected ? 'Edit purok' : 'Add purok' }}
-          <v-btn icon variant="text" size="small" @click="dialog = false">
-            <v-icon icon="mdi-close" size="18" />
-          </v-btn>
-        </v-card-title>
-
-        <v-card-text>
-          <div class="field-block">
-            <label class="field-label">Purok name</label>
-            <v-text-field
-              v-model="form.name"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              class="filter-input"
-              :error-messages="errors.name"
-            />
-          </div>
-          <div class="field-block">
-            <label class="field-label">Description / boundaries</label>
-            <v-text-field
-              v-model="form.description"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              class="filter-input"
-              :error-messages="errors.description"
-            />
-          </div>
-          <div class="field-block">
-            <label class="field-label">Purok leader</label>
-            <v-text-field
-              v-model="form.leader_name"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              class="filter-input"
-              :error-messages="errors.leader_name"
-            />
-          </div>
-          <div class="field-block">
-            <label class="field-label">Leader contact number</label>
-            <v-text-field
-              v-model="form.leader_contact"
-              variant="outlined"
-              density="compact"
-              hide-details="auto"
-              class="filter-input"
-              :error-messages="errors.leader_contact"
-            />
-          </div>
-          <v-switch v-model="form.is_active" label="Active" color="#0f1e3d" density="compact" hide-details />
-        </v-card-text>
-
-        <v-card-actions class="px-6 pb-4">
-          <v-spacer />
-          <v-btn variant="text" style="text-transform: none" @click="dialog = false">Cancel</v-btn>
-          <v-btn
-            style="background: #0f1e3d; color: #fff; text-transform: none"
-            :loading="saving"
-            @click="save"
-          >
-            Save
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
+    <PurokFormDialog v-model="dialog" :purok="selected" @saved="load" />
 
     <!-- ─── Delete dialog ───────────────────────────────────────── -->
     <v-dialog v-model="deleteDialog" max-width="420">
@@ -221,7 +153,8 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { getPuroks, createPurok, updatePurok, deletePurok } from '@/api/adminPurok'
+import { getPuroks, deletePurok } from '@/api/adminPurok'
+import PurokFormDialog from './PurokFormDialog.vue'
 
 const tableColumns = [
   { label: 'Purok' },
@@ -253,14 +186,8 @@ const statusFilter = ref('all')
 
 const dialog = ref(false)
 const deleteDialog = ref(false)
-const saving = ref(false)
 const errors = ref({})
 const selected = ref(null)
-const form = ref(blankForm())
-
-function blankForm() {
-  return { name: '', description: '', leader_name: '', leader_contact: '', is_active: true }
-}
 
 function palette(index) {
   return AVATAR_PALETTE[index % AVATAR_PALETTE.length]
@@ -298,37 +225,12 @@ async function load() {
 
 function openCreate() {
   selected.value = null
-  form.value = blankForm()
-  errors.value = {}
   dialog.value = true
 }
 
 function openEdit(p) {
   selected.value = p
-  form.value = {
-    name: p.name,
-    description: p.description || '',
-    leader_name: p.leader_name || '',
-    leader_contact: p.leader_contact || '',
-    is_active: p.is_active,
-  }
-  errors.value = {}
   dialog.value = true
-}
-
-async function save() {
-  saving.value = true
-  errors.value = {}
-  try {
-    if (selected.value) await updatePurok(selected.value.uuid, form.value)
-    else await createPurok(form.value)
-    dialog.value = false
-    await load()
-  } catch (e) {
-    errors.value = e.response?.data?.errors || { name: [e.response?.data?.message || 'Failed to save'] }
-  } finally {
-    saving.value = false
-  }
 }
 
 function confirmDelete(p) {
@@ -350,7 +252,7 @@ async function remove() {
 onMounted(load)
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 
 <style scoped>
 .table-head {
@@ -383,18 +285,6 @@ onMounted(load)
   min-height: 36px;
 }
 
-.field-block {
-  margin-bottom: 16px;
-}
-
-.field-label {
-  display: block;
-  font-size: 12px;
-  font-weight: 500;
-  color: #555;
-  margin-bottom: 6px;
-}
-
 /* ── Row actions ── */
 .actions-cell {
   padding: 8px 5px;
@@ -425,8 +315,16 @@ onMounted(load)
 }
 </style>
 
-<!-- Not scoped: the menu is rendered outside this component -->
+<!-- Not scoped: the menus are rendered outside this component -->
 <style>
+.filter-select-menu .v-list-item-title {
+  font-size: 12.5px;
+}
+
+.filter-select-menu .v-list-item {
+  min-height: 34px;
+}
+
 .action-menu .v-list-item {
   min-height: 34px;
   padding-inline: 12px;

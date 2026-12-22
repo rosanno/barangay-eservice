@@ -405,7 +405,7 @@ onMounted(() => {
 })
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 <style scoped src="./RequestsCss.css"></style>
 
 <style scoped>

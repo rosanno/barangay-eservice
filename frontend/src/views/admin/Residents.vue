@@ -299,7 +299,7 @@ function initials(name) {
 onMounted(() => loadResidents(1))
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 
 <style scoped>
 .table-head {

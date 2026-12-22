@@ -185,7 +185,7 @@ onMounted(() => {
 })
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 
 <style scoped>
 .filter-input :deep(.v-field__input),
