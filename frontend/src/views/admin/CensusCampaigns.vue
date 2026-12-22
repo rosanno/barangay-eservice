@@ -386,7 +386,7 @@ const emptyText = computed(() => (search.value || statusFilter.value !== 'all'
   : 'No census campaigns yet. Create your first one.'))
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 <style scoped src="./RequestsCss.css"></style>
 
 <style scoped>

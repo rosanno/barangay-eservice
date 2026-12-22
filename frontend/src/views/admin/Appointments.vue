@@ -267,7 +267,7 @@ watch(() => filters.status, loadAppointments)
 loadAppointments()
 </script>
 
-<style scoped src="./DashboardCss.css"></style>
+<style scoped src="@/styles/DashboardCss.css"></style>
 
 <style scoped>
 .table-head {
