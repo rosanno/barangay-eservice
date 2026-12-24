@@ -20,6 +20,32 @@
             :error-messages="errors[field.key]"
           />
         </div>
+
+        <div class="field-block">
+          <label class="field-label">Purok leader</label>
+          <v-autocomplete
+            v-model="form.leader_uuid"
+            :items="residents"
+            item-title="name"
+            item-value="uuid"
+            :loading="searching"
+            :error-messages="errors.leader_uuid"
+            :list-props="{ density: 'compact' }"
+            :menu-props="{ contentClass: 'purok-leader-menu', maxHeight: 220 }"
+            placeholder="Search resident by name"
+            variant="outlined"
+            density="compact"
+            class="filter-input"
+            hide-details="auto"
+            clearable
+            no-filter
+            @update:search="onSearch"
+          />
+          <div v-if="selectedLeader?.phone" class="leader-contact">
+            Contact: {{ selectedLeader.phone }}
+          </div>
+        </div>
+
         <v-switch v-model="form.is_active" label="Active" color="#0f1e3d" density="compact" hide-details />
       </v-card-text>
 
@@ -35,8 +61,8 @@
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue'
-import { createPurok, updatePurok } from '@/api/adminPurok'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { createPurok, updatePurok, searchResidents } from '@/api/adminPurok'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -53,21 +79,47 @@ const dialog = computed({
 const fields = [
   { key: 'name', label: 'Purok name' },
   { key: 'description', label: 'Description / boundaries' },
-  { key: 'leader_name', label: 'Purok leader' },
-  { key: 'leader_contact', label: 'Leader contact number' },
 ]
 
 const form = ref(toForm(null))
 const errors = ref({})
 const saving = ref(false)
+const residents = ref([])
+const searching = ref(false)
+const selectedLeader = computed(() => residents.value.find((r) => r.uuid === form.value.leader_uuid))
+
+let timer
+let latest = 0
 
 function toForm(p) {
   return {
     name: p?.name || '',
     description: p?.description || '',
-    leader_name: p?.leader_name || '',
-    leader_contact: p?.leader_contact || '',
+    leader_uuid: p?.leader_uuid || null,
     is_active: p?.is_active ?? true,
+  }
+}
+
+function onSearch(text) {
+  clearTimeout(timer)
+  // selecting an item sets the search text to its name, so skip that
+  if (text && text === selectedLeader.value?.name) return
+  timer = setTimeout(() => loadResidents(text || ''), 300)
+}
+
+async function loadResidents(text) {
+  const id = ++latest
+  searching.value = true
+  try {
+    const results = await searchResidents(text)
+    if (id !== latest) return // ignore stale responses
+    const current = selectedLeader.value
+    residents.value =
+      current && !results.some((r) => r.uuid === current.uuid) ? [current, ...results] : results
+  } catch {
+    if (id === latest) errors.value = { ...errors.value, leader_uuid: ['Could not load residents'] }
+  } finally {
+    if (id === latest) searching.value = false
   }
 }
 
@@ -78,6 +130,10 @@ watch(
     if (!open) return
     form.value = toForm(props.purok)
     errors.value = {}
+    residents.value = props.purok?.leader_uuid
+      ? [{ uuid: props.purok.leader_uuid, name: props.purok.leader_name, phone: props.purok.leader_contact }]
+      : []
+    loadResidents('')
   },
 )
 
@@ -95,18 +151,29 @@ async function save() {
     saving.value = false
   }
 }
+
+onBeforeUnmount(() => clearTimeout(timer))
 </script>
 
 <style scoped src="@/styles/DashboardCss.css"></style>
 
 <style scoped>
-.filter-input :deep(.v-field__input),
-.filter-input :deep(input) {
-  font-size: 12.5px;
+.filter-input {
+  width: 100%;
+  max-width: 100%;
 }
 
 .filter-input :deep(.v-field__input) {
+  font-size: 12.5px;
+  height: 36px;
   min-height: 36px;
+  padding-top: 0;
+  padding-bottom: 0;
+  align-items: center;
+}
+
+.filter-input :deep(input) {
+  font-size: 12.5px;
 }
 
 .field-block {
@@ -119,5 +186,22 @@ async function save() {
   font-weight: 500;
   color: #555;
   margin-bottom: 6px;
+}
+
+.leader-contact {
+  font-size: 11px;
+  color: #999;
+  margin-top: 4px;
+}
+</style>
+
+<!-- Not scoped: the dropdown is rendered outside this component -->
+<style>
+.purok-leader-menu .v-list-item {
+  min-height: 32px;
+}
+
+.purok-leader-menu .v-list-item-title {
+  font-size: 12.5px;
 }
 </style>

@@ -15,3 +15,9 @@ export const deletePurok = (uuid) =>
 // For resident/admin household forms
 export const getPurokOptions = () =>
   api.get('/puroks').then((res) => res.data.data)
+
+// Search resident for the purok leader picker
+export async function searchResidents(search) {
+  const res = await api.get('/admin/resident-options', { params: { search } })
+  return res.data.data
+}
