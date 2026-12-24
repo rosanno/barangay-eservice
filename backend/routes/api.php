@@ -171,6 +171,9 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/{household}', [HouseholdAdminController::class, 'destroy'])->whereNumber('household')->middleware(Can::for('households.delete'));
         });
 
+        // Resident search for the purok leader picker
+        Route::get('resident-options', [PurokController::class, 'residentOptions'])->middleware(Can::for('puroks.manage'));
+
         Route::apiResource('puroks', PurokController::class)->only(['index', 'show'])
             ->parameters(['puroks' => 'purok:uuid'])->middleware(Can::for('households.view'));
         Route::apiResource('puroks', PurokController::class)->except(['index', 'show'])
