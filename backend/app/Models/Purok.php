@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -13,9 +14,20 @@ class Purok extends Model
 {
     use HasFactory, SoftDeletes;
 
-    protected $fillable = ['name', 'description', 'leader_name', 'leader_contact', 'is_active'];
+    protected $fillable = [
+        'name',
+        'description',
+        'leader_id',
+        'leader_name',
+        'leader_contact',
+        'is_active',
+    ];
 
     protected $casts = ['is_active' => 'boolean'];
+
+    protected $hidden = ['id', 'leader', 'leader_id'];
+
+    protected $appends = ['leader_uuid'];
 
     protected static function booted(): void
     {
@@ -27,6 +39,11 @@ class Purok extends Model
         return 'uuid';
     }
 
+    public function leader(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'leader_id');
+    }
+
     public function households(): HasMany
     {
         return $this->hasMany(Household::class);
@@ -35,5 +52,20 @@ class Purok extends Model
     public function members(): HasManyThrough
     {
         return $this->hasManyThrough(HouseholdMember::class, Household::class);
+    }
+
+    public function getLeaderUuidAttribute(): ?string
+    {
+        return $this->leader?->uuid;
+    }
+
+    public function getLeaderNameAttribute($value): ?string
+    {
+        return $this->leader?->name ?? $value;
+    }
+
+    public function getLeaderContactAttribute($value): ?string
+    {
+        return $this->leader ? $this->leader->phone : $value;
     }
 }
