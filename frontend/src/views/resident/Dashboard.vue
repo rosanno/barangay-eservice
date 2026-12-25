@@ -163,4 +163,4 @@ function formatDate(iso) {
   </div>
 </template>
 
-<style scoped src="@/styles/DashboardCss.css"></style>
+<style scoped src="@/styles/ResidentDashboard.css"></style>
