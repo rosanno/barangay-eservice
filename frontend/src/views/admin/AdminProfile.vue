@@ -17,7 +17,8 @@ const original = ref('')
 const saving = ref(false)
 const fieldErrors = ref({})
 
-function fillForm(a) {
+function fillForm(data) {
+  const a = data.account ?? data   // API response, or the account object (from Discard)
   account.value = a
   form.name = a.name ?? ''
   form.email = a.email ?? ''
