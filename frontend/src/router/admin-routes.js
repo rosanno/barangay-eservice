@@ -57,6 +57,9 @@ export const adminRoutes = [
       // System
       { path: 'users', name: 'admin-accounts', component: () => import('@/views/admin/Accounts.vue'), meta: page('User Accounts', 'users.manage') },
       { path: 'settings', name: 'admin-settings', component: () => import('@/views/admin/Settings.vue'), meta: page('Settings', 'settings.manage') },
+
+      // Admin Profile — no extra permission; inherits dashboard.view from the parent
+      { path: 'profile', name: 'admin-profile', component: () => import('@/views/admin/AdminProfile.vue'), meta: { title: 'My Profile' } },
     ],
   },
 ]
