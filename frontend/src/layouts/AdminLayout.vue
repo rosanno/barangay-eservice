@@ -472,6 +472,7 @@ const pageMeta = {
   '/admin/documents': ['Document Tracking', 'Track real-time document status'],
   '/admin/residents/new': ['Register Resident', 'Add a new resident and create their account'],
   '/admin/residents': ['Residents', 'Registered barangay residents'],
+  '/admin/profile': ['My profile', 'Your account and sign-in settings'],
   '/admin/households': ['Households', 'Manage households'],
   '/admin/puroks': ['Puroks', 'Manage puroks'],
   '/admin/census/campaigns': ['Census Campaigns', 'Plan and manage census campaigns'],

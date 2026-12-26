@@ -98,6 +98,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Profile and preferences — personal to whoever is logged in, so they
     // live here in the shared group, never under /admin.
+    // Used by both the resident and admin "My profile" pages.
     Route::prefix('profile')->group(function () {
         Route::get('/', [ProfileController::class, 'show']);
         Route::patch('/', [ProfileController::class, 'update']);
