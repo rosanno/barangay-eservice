@@ -3,15 +3,17 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
-use App\Models\BarangaySetting;
+use App\Models\Barangay;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class BarangaySettingController extends Controller
 {
-    public function show(): JsonResponse
+    private const FIELDS = ['id', 'name', 'address', 'contact_number', 'email', 'office_hours'];
+
+    public function show(Request $request): JsonResponse
     {
-        return response()->json(['data' => BarangaySetting::current()]);
+        return response()->json(['data' => $this->barangay($request)->only(self::FIELDS)]);
     }
 
     public function update(Request $request): JsonResponse
@@ -24,9 +26,18 @@ class BarangaySettingController extends Controller
             'office_hours' => ['nullable', 'string', 'max:150'],
         ]);
 
-        $settings = BarangaySetting::current();
-        $settings->update($validated);
+        // Stored without the "Barangay" prefix
+        $validated['name'] = preg_replace('/^\s*barangay\s+/i', '', $validated['name']);
 
-        return response()->json(['data' => $settings]);
+        $barangay = $this->barangay($request);
+        $barangay->update($validated);
+
+        return response()->json(['data' => $barangay->only(self::FIELDS)]);
+    }
+
+    /** Always the signed-in admin's own barangay, never one taken from the request. */
+    private function barangay(Request $request): Barangay
+    {
+        return Barangay::findOrFail($request->user()->barangay_id);
     }
 }

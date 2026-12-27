@@ -25,9 +25,11 @@ use App\Http\Controllers\Api\HouseholdSurveyController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\VerifyController;
 use App\Http\Controllers\Api\Admin\PurokController;
 use App\Http\Middleware\EnsurePermission as Can;
+use App\Models\Barangay;
 use App\Support\Permissions;
 use Illuminate\Support\Facades\Route;
 
@@ -39,6 +41,15 @@ use Illuminate\Support\Facades\Route;
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/login', [AuthController::class, 'login']);
 Route::get('/verify/{trackingNumber}', [VerifyController::class, 'show']);
+
+// First-run setup (POST requires SETUP_TOKEN)
+Route::get('/setup', [SetupController::class, 'status']);
+Route::post('/setup', [SetupController::class, 'store'])->middleware('throttle:5,1');
+
+// Active barangays, for the registration dropdown
+Route::get('/barangays', fn() => response()->json(
+    Barangay::where('is_active', true)->orderBy('name')->get(['id', 'name', 'municipality', 'province'])
+));
 
 /*
 |--------------------------------------------------------------------------
