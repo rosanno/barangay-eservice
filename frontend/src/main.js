@@ -8,6 +8,7 @@ import './assets/styles/auth.css'
 import '@/styles/document-request-tokens.css'
 
 import App from './App.vue'
+import api from '@/services/api' // adjust to your axios instance path
 import { homeFor } from '@/utils/roleHome'
 import { authRoutes } from './router/auth-routes'
 import { adminRoutes } from './router/admin-routes'
@@ -21,6 +22,13 @@ import { i18n } from './i18n/index.js'
 import './styles/global.css';
 
 const routes = [
+  // First-run setup
+  {
+    path: '/setup',
+    name: 'setup',
+    component: () => import('@/views/SetupView.vue'),
+    meta: { title: 'Setup' },
+  },
   ...authRoutes,
   ...adminRoutes,
   ...residentRoutes,
@@ -34,9 +42,29 @@ const router = createRouter({
   routes,
 })
 
+// First-run setup guard. Must stay above the auth guard.
+let setupRequired = null
+
+router.beforeEach(async (to) => {
+  // Ask the server until setup is known to be finished
+  if (setupRequired !== false) {
+    try {
+      setupRequired = (await api.get('/setup')).data.data.required
+    } catch {
+      return true // server unreachable: carry on normally
+    }
+  }
+
+  if (setupRequired && to.name !== 'setup') return { name: 'setup' }
+  if (!setupRequired && to.name === 'setup') return '/login'
+})
+
 let permissionsRefreshed = false
 
 router.beforeEach(async (to) => {
+  // The setup page needs no login or permissions
+  if (to.name === 'setup') return true
+
   const auth = useAuthStore()
 
   // Signed-in users skip the login/register pages

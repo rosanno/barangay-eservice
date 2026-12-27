@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\StaffRequest;
 use App\Http\Resources\StaffResource;
 use App\Models\User;
+use App\Support\Tenant;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -25,7 +27,7 @@ class AdminUserController extends Controller
             'per_page' => ['nullable', 'integer', 'min:5', 'max:100'],
         ]);
 
-        $query = User::query()->whereIn('role', ['staff', 'admin']);
+        $query = $this->users();
 
         if ($search = trim((string) $request->input('search'))) {
             $query->where(function ($q) use ($search) {
@@ -43,7 +45,7 @@ class AdminUserController extends Controller
 
         $query->orderBy($request->input('sort_by', 'name'), $request->input('sort_dir', 'asc'));
 
-        $base = User::whereIn('role', ['staff', 'admin']);
+        $base = $this->users();
 
         return StaffResource::collection($query->paginate($request->integer('per_page', 10)))
             ->additional([
@@ -57,15 +59,21 @@ class AdminUserController extends Controller
 
     public function store(StaffRequest $request): JsonResponse
     {
+        $barangayId = Tenant::id();
+        abort_unless($barangayId, 422, 'Select a barangay first.');
+
         $tempPassword = Str::password(12, symbols: false);
 
-        $user = User::create([
+        $user = new User([
             ...$request->validated(),
             'password' => Hash::make($tempPassword),
             'is_active' => true,
             'must_change_password' => true,
             'email_verified_at' => now(),
         ]);
+        // Set by the server, never taken from the request.
+        $user->barangay_id = $barangayId;
+        $user->save();
 
         // The temporary password is returned once so the admin can hand it over.
         return (new StaffResource($user))
@@ -88,7 +96,7 @@ class AdminUserController extends Controller
             $this->ensureSafeToRemoveAdmin($request, $user, 'change your own role');
         }
 
-        $user->update($request->validated());
+        $user->update($request->safe()->except('barangay_id'));
 
         return new StaffResource($user->refresh());
     }
@@ -147,13 +155,23 @@ class AdminUserController extends Controller
         return response()->json(null, 204);
     }
 
-    /** This module only manages staff/admin accounts, never residents. */
-    private function ensureStaffOrAdmin(User $user): void
+    /** Staff/admin accounts visible to the current barangay. */
+    private function users(): Builder
     {
-        abort_unless(in_array($user->role, ['staff', 'admin'], true), 404);
+        $id = Tenant::id();
+
+        return User::query()
+            ->whereIn('role', ['staff', 'admin'])
+            ->when($id !== null, fn($q) => $q->where('barangay_id', $id));
     }
 
-    /** Block self-lockout and never leave the barangay without an active admin. */
+    /** 404 for residents and for accounts in another barangay. */
+    private function ensureStaffOrAdmin(User $user): void
+    {
+        abort_unless($this->users()->whereKey($user->id)->exists(), 404);
+    }
+
+    /** Block self-lockout and never leave a barangay without an active admin. */
     private function ensureSafeToRemoveAdmin(Request $request, User $target, string $selfMessage): void
     {
         if ($request->user()->id === $target->id) {
@@ -161,6 +179,7 @@ class AdminUserController extends Controller
         }
 
         $otherActiveAdmins = User::where('role', 'admin')
+            ->where('barangay_id', $target->barangay_id)
             ->where('is_active', true)
             ->where('id', '!=', $target->id)
             ->exists();

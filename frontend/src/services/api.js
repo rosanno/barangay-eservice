@@ -14,6 +14,12 @@ api.interceptors.request.use((config) => {
   // send the selected language so Laravel can respond in it
   config.headers['Accept-Language'] = localStorage.getItem('locale') || 'en'
 
+  // selected barangay, only honored by the server for super_admin
+  const barangayId = localStorage.getItem('barangay_id')
+  if (barangayId) {
+    config.headers['X-Barangay-Id'] = barangayId
+  }
+
   return config
 })
 
