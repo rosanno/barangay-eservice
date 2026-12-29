@@ -20,13 +20,20 @@
               background: #f5a623;
               border-radius: 8px;
               flex-shrink: 0;
+              overflow: hidden;
             "
           >
-            <v-icon icon="mdi-home-city-outline" size="20" color="white" />
+            <img
+              v-if="barangay?.logo_url"
+              :src="barangay.logo_url"
+              alt="Barangay logo"
+              style="width: 100%; height: 100%; object-fit: cover"
+            />
+            <v-icon v-else icon="mdi-home-city-outline" size="20" color="white" />
           </div>
-          <div>
+          <div style="min-width: 0">
             <div style="color: #ffffff; font-size: 13px; font-weight: 600; line-height: 1.2">
-              Brgy. San Roque
+              {{ barangay ? `Brgy. ${barangay.name}` : 'Barangay' }}
             </div>
             <div style="color: rgba(255,255,255,0.45); font-size: 11px; margin-top: 1px">
               E-Services Portal
@@ -267,11 +274,13 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
 } from '@/api/notifications'
+import { useBarangay } from '@/composables/useBarangay'
 
 const { mdAndUp } = useDisplay()
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const { barangay, loadBarangay } = useBarangay()
 
 const drawerOpen = ref(true)
 
@@ -351,6 +360,7 @@ function timeAgo(iso) {
 }
 
 onMounted(() => {
+  loadBarangay()
   loadBadgeCounts()
   loadNotifications() // populates the badge count on load, not just on open
 })

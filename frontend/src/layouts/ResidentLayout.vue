@@ -4,16 +4,19 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
 import { fetchMyDocumentRequests } from '@/api/documentRequests'
 import { fetchNotifications, markNotificationRead, markAllNotificationsRead } from '@/api/notifications'
+import { useBarangay } from '@/composables/useBarangay'
 import AssistantChat from '../components/AssistantChat.vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
+const { barangay, loadBarangay } = useBarangay()
 
 const pendingCount = ref(0)
 
 onMounted(async () => {
+  loadBarangay()
   try {
     const { meta } = await fetchMyDocumentRequests({ status: 'pending', per_page: 1 })
     pendingCount.value = meta?.total ?? 0
@@ -102,11 +105,17 @@ async function signOut() {
   <div class="resident-shell">
     <aside class="sidebar">
       <div class="sidebar__brand">
-        <div class="sidebar__logo">
-          <v-icon icon="mdi-home-city-outline" size="20" color="white" />
+        <div class="sidebar__logo" style="overflow: hidden">
+          <img
+            v-if="barangay?.logo_url"
+            :src="barangay.logo_url"
+            alt="Barangay logo"
+            style="width: 100%; height: 100%; object-fit: cover"
+          />
+          <v-icon v-else icon="mdi-home-city-outline" size="20" color="white" />
         </div>
         <div>
-          <p class="sidebar__brand-name">Brgy. San Roque</p>
+          <p class="sidebar__brand-name">{{ barangay ? `Brgy. ${barangay.name}` : 'Barangay' }}</p>
           <p class="sidebar__brand-sub">Resident Portal</p>
         </div>
       </div>
@@ -248,7 +257,7 @@ async function signOut() {
       </main>
     </div>
 
-     <AssistantChat />
+    <AssistantChat />
   </div>
 </template>
 
