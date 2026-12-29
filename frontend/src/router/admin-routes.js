@@ -1,5 +1,6 @@
 // src/router/admin-routes.js — each page names the permission(s) it needs (any one is enough).
 // Who has which permission: backend config/permissions.php
+// Served as /admin/... for admins and /staff/... for staff (see ./portal.js)
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import AdminDashboard from '@/views/admin/Dashboard.vue'
 
@@ -8,11 +9,11 @@ const page = (title, ...permissions) => ({ title, permissions })
 
 export const adminRoutes = [
   {
-    path: '/admin',
+    path: '/:portal(admin|staff)',
     component: AdminLayout,
     meta: { requiresAuth: true, ...page('Admin', 'dashboard.view') }, // every back-office role
     children: [
-      { path: '', redirect: '/admin/dashboard' },
+      { path: '', redirect: (to) => `/${to.params.portal}/dashboard` },
       { path: 'dashboard', name: 'admin-dashboard', component: AdminDashboard, meta: { title: 'Dashboard' } },
 
       // Residents
@@ -34,7 +35,7 @@ export const adminRoutes = [
       { path: 'appointments', name: 'admin-appointments', component: () => import('@/views/admin/Appointments.vue'), meta: page('Appointments', 'appointments.view') },
 
       // Reports
-      { path: 'reports', redirect: '/admin/reports/requests' }, // keeps old links working
+      { path: 'reports', redirect: (to) => `/${to.params.portal}/reports/requests` }, // keeps old links working
       { path: 'reports/requests', name: 'admin-reports', component: () => import('@/views/admin/Reports.vue'), meta: page('Request Reports', 'reports.view') },
       { path: 'reports/demographics', name: 'admin-reports-demographics', component: () => import('@/views/admin/DemographicsPage.vue'), meta: page('Demographics Report', 'reports.view') },
       { path: 'reports/households', name: 'admin-reports-households', component: () => import('@/views/admin/HouseholdStatistics.vue'), meta: page('Household Statistics', 'reports.view') },

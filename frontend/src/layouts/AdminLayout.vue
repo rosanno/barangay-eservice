@@ -67,7 +67,7 @@
                 />
               </template>
 
-              <!-- FIX: :active takes over Vuetify's prefix-based highlighting -->
+              <!-- :active takes over Vuetify's prefix-based highlighting -->
               <v-list-item
                 v-for="child in item.children"
                 :key="child.to"
@@ -85,7 +85,6 @@
             </v-list-group>
 
             <!-- Single item -->
-            <!-- FIX: :active here too -->
             <v-list-item
               v-else
               :to="item.to"
@@ -260,6 +259,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/store/auth'
+import { toAdminPath } from '@/router/portal'
 import { fetchAdminDocumentRequests } from '@/api/adminDocumentRequests'
 import { fetchAdminAppointments } from '@/api/adminAppointments'
 import {
@@ -427,7 +427,6 @@ const allNavItems = computed(() => [
       { label: 'Demographic Statistics', to: '/admin/reports/demographics', permission: 'reports.view' },
       { label: 'Household Statistics', to: '/admin/reports/households', permission: 'reports.view' },
       { label: 'Census Reports', to: '/admin/reports/census', permission: 'reports.view' },
-      // FIX: was '/admin/reports', which is a prefix of every sibling above/below
       { label: 'Document Request Reports', to: '/admin/reports/requests', permission: 'reports.view' },
       { label: 'Appointment Reports', to: '/admin/reports/appointments', permission: 'reports.view' },
     ],
@@ -450,10 +449,11 @@ const navItems = computed(() =>
 // Open the group that contains the current page
 const openedGroups = ref([])
 
-// Matches the exact path or a real sub-path (e.g. /admin/requests/new
-// keeps "Document Requests" active, but /admin/residents-x does not).
+// Matches the exact path or a real sub-path, for both /admin and /staff
 function isActive(to) {
-  return route.path === to || route.path.startsWith(to + '/')
+  const current = toAdminPath(route.path)
+  const target = toAdminPath(to)
+  return current === target || current.startsWith(target + '/')
 }
 
 function isGroupActive(item) {
@@ -487,6 +487,7 @@ const pageMeta = {
   '/admin/puroks': ['Puroks', 'Manage puroks'],
   '/admin/census/campaigns': ['Census Campaigns', 'Plan and manage census campaigns'],
   '/admin/census/verification': ['Census Verification', 'Verify submitted census data'],
+  '/admin/household-surveys': ['Household Surveys', 'Collect and review household census surveys'],
   '/admin/reports/demographics': ['Demographic Statistics', 'Population breakdown'],
   '/admin/reports/households': ['Household Statistics', 'Household figures'],
   '/admin/reports/census': ['Census Reports', 'Census summaries'],
@@ -497,18 +498,13 @@ const pageMeta = {
   '/admin/settings': ['Settings', 'System configuration'],
 }
 
-const pageTitle = computed(() => {
-  const match = Object.entries(pageMeta).find(([key]) => route.path.startsWith(key))
-  if (match) return match[1][0]
-  // Resident pages shown inside this layout use the title set on their own route
-  return route.meta?.title || 'Dashboard'
-})
+const pageMetaMatch = computed(() =>
+  Object.entries(pageMeta).find(([key]) => toAdminPath(route.path).startsWith(key)),
+)
 
-const pageSubtitle = computed(() => {
-  const match = Object.entries(pageMeta).find(([key]) => route.path.startsWith(key))
-  if (match) return match[1][1]
-  return route.meta?.subtitle || ''
-})
+// Resident pages shown inside this layout use the title set on their own route
+const pageTitle = computed(() => pageMetaMatch.value?.[1][0] || route.meta?.title || 'Dashboard')
+const pageSubtitle = computed(() => pageMetaMatch.value?.[1][1] || route.meta?.subtitle || '')
 
 const initials = computed(() => {
   const name = authStore.user?.name || ''
@@ -534,9 +530,7 @@ async function handleLogout() {
   whatever that file sets on the same elements.
 -->
 <style scoped>
-/* 4. Tighten the gap between the nav icon and its label.
-      Vuetify's default is 32px, set either as a margin on the icon
-      or as a width on the spacer, depending on the version. */
+/* Tighten the gap between the nav icon and its label. */
 .nav-drawer :deep(.v-list-item__prepend > .v-icon) {
   margin-inline-end: 5px !important;
 }
@@ -544,9 +538,8 @@ async function handleLogout() {
 .nav-drawer :deep(.v-list-item__prepend > .v-icon ~ .v-list-item__spacer) {
   width: 12px !important;
 }
-/* 5. Pull the child items closer to the parent labels.
-      Vuetify indents group children via --indent-padding
-      (default is about 56px for a nav list with prepend icons). */
+
+/* Pull the child items closer to the parent labels. */
 .nav-drawer :deep(.v-list-group__items) {
   --indent-padding: 0px !important;
 }
@@ -554,9 +547,8 @@ async function handleLogout() {
 .nav-drawer :deep(.v-list-group__items .v-list-item) {
   padding-inline-start: 40px !important; /* try 36–48px to line up with parent labels */
 }
-/* 1. Expanding a group makes the nav taller. If it overflows, a scrollbar
-      appears, narrows the content ~15px and shifts everything sideways.
-      Reserve the gutter and never allow horizontal scroll. */
+
+/* Reserve the scrollbar gutter and never allow horizontal scroll. */
 .nav-drawer :deep(.v-navigation-drawer__content) {
   overflow-x: hidden;
   overflow-y: auto;
@@ -565,16 +557,14 @@ async function handleLogout() {
   scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
 }
 
-/* 2. Stop `transition: all` on nav items from animating padding, margin and
-      height while Vuetify is already animating the group's height. */
+/* Stop `transition: all` from animating padding, margin and height. */
 .nav-drawer :deep(.nav-item) {
   transition:
     background-color 0.15s ease,
     color 0.15s ease !important;
 }
 
-/* 3. Clip the collapsing child list so items can't spill out mid-animation,
-      and keep child margins out of Vuetify's height calculation. */
+/* Clip the collapsing child list so items can't spill out mid-animation. */
 .nav-drawer :deep(.v-list-group__items) {
   overflow: hidden;
 }
