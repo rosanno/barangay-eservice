@@ -5,6 +5,7 @@ import { useAuthStore } from '@/store/auth'
 import { fetchMyDocumentRequests } from '@/api/documentRequests'
 import { fetchNotifications, markNotificationRead, markAllNotificationsRead } from '@/api/notifications'
 import { useBarangay } from '@/composables/useBarangay'
+import { useProfilePhoto } from '@/composables/useProfilePhoto'
 import AssistantChat from '../components/AssistantChat.vue'
 import LanguageSwitcher from '../components/LanguageSwitcher.vue'
 
@@ -12,11 +13,13 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const { barangay, loadBarangay } = useBarangay()
+const { photoUrl, loadPhoto, setPhoto } = useProfilePhoto()
 
 const pendingCount = ref(0)
 
 onMounted(async () => {
   loadBarangay()
+  loadPhoto()
   try {
     const { meta } = await fetchMyDocumentRequests({ status: 'pending', per_page: 1 })
     pendingCount.value = meta?.total ?? 0
@@ -97,6 +100,7 @@ function timeAgo(iso) {
 
 async function signOut() {
   await auth.logout?.()
+  setPhoto(null)
   router.push('/login')
 }
 </script>
@@ -230,8 +234,9 @@ async function signOut() {
           <div class="topbar__avatar-wrapper">
             <v-menu location="bottom end">
               <template #activator="{ props }">
-                <button type="button" class="topbar__avatar" v-bind="props">
-                  {{ initials }}
+                <button type="button" class="topbar__avatar" aria-label="Account menu" v-bind="props">
+                  <img v-if="photoUrl" :src="photoUrl" alt="" class="topbar__avatar-img" />
+                  <template v-else>{{ initials }}</template>
                 </button>
               </template>
 
@@ -261,5 +266,9 @@ async function signOut() {
   </div>
 </template>
 
-<style scoped src="./ResidentLayoutCss.css">
+<style scoped src="./ResidentLayoutCss.css"></style>
+
+<style scoped>
+.topbar__avatar { overflow: hidden; }
+.topbar__avatar-img { width: 100%; height: 100%; display: block; object-fit: cover; border-radius: 50%; }
 </style>

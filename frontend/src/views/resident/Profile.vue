@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { getProfile, updateProfile, changePassword } from '@/api/residentProfile'
+import ProfilePhoto from '@/components/ProfilePhoto.vue'
 
 const loading = ref(true)
 const loadError = ref('')
@@ -189,7 +190,7 @@ onMounted(load)
     <template v-else>
       <!-- ─── Identity header ──────────────────────────────────── -->
       <section class="card identity">
-        <span class="avatar">{{ initials }}</span>
+        <ProfilePhoto :initials="initials" @notify="notify" />
         <div class="identity__text">
           <h2>{{ displayName }}</h2>
           <p>{{ account.email }}</p>
@@ -345,7 +346,6 @@ h3 { font-size: 1rem; font-weight: 700; color: #0B1F44; margin-bottom: 4px; }
 .card { background: #fff; border: 1px solid #E5E7EB; border-radius: 14px; padding: 22px; margin-bottom: 16px; }
 
 .identity { display: flex; align-items: center; gap: 16px; }
-.avatar { width: 56px; height: 56px; border-radius: 50%; background: #0f1e3d; color: #f5a623; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; font-weight: 700; flex-shrink: 0; }
 .identity__text p { color: #6B7280; font-size: .88rem; margin-top: 1px; }
 .identity__meta { color: #9CA3AF !important; }
 

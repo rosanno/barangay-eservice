@@ -141,7 +141,7 @@ onMounted(load)
             <p class="setting-row__title">Password</p>
             <p class="setting-row__desc">Change your password from your profile.</p>
           </div>
-          <v-btn variant="outlined" style="text-transform: none" @click="router.push('/resident/profile')">
+          <v-btn variant="outlined" style="text-transform: none" @click="router.push('/profile')">
             Go to profile
           </v-btn>
         </div>

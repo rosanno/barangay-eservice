@@ -5,6 +5,7 @@ import {
   getAccountMeta, getAccounts, createAccount, updateAccount, lookupResidents,
   updateAccountStatus, resetAccountPassword, deleteAccount,
 } from '@/api/userAccountApi'
+import UserAvatar from '@/components/UserAvatar.vue'
 
 const auth = useAuthStore()
 const tab = ref('accounts')
@@ -314,10 +315,15 @@ const matrixGroups = computed(() => {
           <tbody>
             <tr v-for="u in rows" :key="u.id" class="table-row">
               <td style="padding: 12px 5px">
-                <div style="font-size: 13px; font-weight: 500; color: #1a1a1a">
-                  {{ u.name }}<span v-if="u.id === auth.user?.id" style="font-size: 11px; color: #999"> (you)</span>
+                <div class="d-flex align-center ga-3">
+                  <UserAvatar :user-id="u.id" :name="u.name" :has-photo="u.has_photo" />
+                  <div>
+                    <div style="font-size: 13px; font-weight: 500; color: #1a1a1a">
+                      {{ u.name }}<span v-if="u.id === auth.user?.id" style="font-size: 11px; color: #999"> (you)</span>
+                    </div>
+                    <div style="font-size: 11px; color: #999">{{ u.email }}</div>
+                  </div>
                 </div>
-                <div style="font-size: 11px; color: #999">{{ u.email }}</div>
               </td>
               <td style="padding: 12px 8px">
                 <v-chip
