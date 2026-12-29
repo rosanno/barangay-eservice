@@ -16,6 +16,7 @@ import { documentRoutes } from './router/document-routes.js'
 import { residentRoutes } from './router/resident-routes.js'
 import { publicRoutes } from './router/public-routes.js'
 import { staffRoutes } from './router/staff-routes.js'
+import { portalGuard, toAdminPath } from './router/portal'
 import { useAuthStore } from '@/store/auth'
 import { i18n } from './i18n/index.js'
 
@@ -32,7 +33,7 @@ const routes = [
   ...authRoutes,
   ...adminRoutes,
   ...residentRoutes,
-  ...staffRoutes, 
+  ...staffRoutes,
   ...documentRoutes,
   ...publicRoutes
 ]
@@ -101,9 +102,13 @@ router.beforeEach(async (to) => {
 
   if (lacksPermission || lacksResident) {
     const home = homeFor(auth.user)
-    return to.path === home ? false : home // never redirect to where we already are
+    // never redirect to where we already are, whether /admin or /staff
+    return toAdminPath(to.path) === toAdminPath(home) ? false : home
   }
 })
+
+// Keeps staff on /staff/* and admins on /admin/*. Must stay below the auth guard.
+router.beforeEach(portalGuard)
 
 const APP_NAME = 'Barangay E-Services'
 

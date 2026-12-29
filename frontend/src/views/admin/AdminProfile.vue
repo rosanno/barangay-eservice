@@ -1,6 +1,7 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
 import { getProfile, updateProfile, changePassword } from '@/api/adminProfile'
+import ProfilePhoto from '@/components/ProfilePhoto.vue'
 
 const loading = ref(true)
 const loadError = ref('')
@@ -126,7 +127,7 @@ onMounted(load)
 
     <template v-else>
       <section class="card identity">
-        <span class="avatar">{{ initials }}</span>
+        <ProfilePhoto :initials="initials" @notify="notify" />
         <div>
           <h2>{{ account.name }}</h2>
           <p class="muted">{{ account.email }}</p>
