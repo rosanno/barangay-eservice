@@ -74,6 +74,18 @@ Route::middleware('auth:sanctum')->group(function () {
     // What the signed-in user may do (drives the menu and route guards in the frontend)
     Route::get('/me/permissions', fn(Request $request) => response()->json(['data' => Permissions::forUser($request->user())]));
 
+    // The signed-in user's barangay (name and logo for the layouts)
+    Route::get('/my-barangay', function (Request $request) {
+        $b = Barangay::findOrFail($request->user()->barangay_id);
+
+        return response()->json([
+            'data' => [
+                'name' => $b->name,
+                'logo_url' => $b->logo_path ? asset('storage/' . $b->logo_path) : null,
+            ]
+        ]);
+    });
+
     Route::post('/ai/chat', [AiController::class, 'chat'])->middleware('throttle:20,1');
 
     // Reference data
