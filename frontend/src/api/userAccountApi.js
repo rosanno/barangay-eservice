@@ -13,3 +13,9 @@ export const deleteAccount = (id) => api.delete(`/admin/users/${id}`).then((res)
 
 // Find resident profiles (and whether each already has an account) before linking
 export const lookupResidents = (q) => api.get('/admin/users/lookup', { params: { q } }).then((res) => res.data.data)
+
+export function getAccountPhoto(id) {
+  return api
+    .get(`/admin/users/${id}/photo`, { responseType: 'blob' })
+    .then((res) => (res.status === 204 ? null : res.data))
+}

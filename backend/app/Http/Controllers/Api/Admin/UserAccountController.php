@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
@@ -35,6 +36,7 @@ class UserAccountController extends Controller
             'id' => $u->id,
             'name' => $u->name,
             'email' => $u->email,
+            'has_photo' => (bool) $u->profile_photo_path,
             'role' => Permissions::primaryRole($roles),
             'roles' => $roles,
             'role_labels' => array_map(fn($r) => config("permissions.roles.{$r}.label", $r), $roles),
@@ -299,7 +301,12 @@ class UserAccountController extends Controller
         // Deleting the account could take the resident's household records with it
         abort_if(ResidentLink::hasProfile($user), 422, 'This account has a resident profile. Deactivate it instead of deleting it.');
 
+        $photo = $user->profile_photo_path;
         $user->delete();
+
+        if ($photo) {
+            Storage::disk('local')->delete($photo);
+        }
 
         return response()->json(['message' => 'Account deleted.']);
     }

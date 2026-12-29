@@ -25,6 +25,7 @@ use App\Http\Controllers\Api\HouseholdSurveyController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\PreferenceController;
 use App\Http\Controllers\Api\ProfileController;
+use App\Http\Controllers\Api\ProfilePhotoController;
 use App\Http\Controllers\Api\SetupController;
 use App\Http\Controllers\Api\VerifyController;
 use App\Http\Controllers\Api\Admin\PurokController;
@@ -126,6 +127,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/', [ProfileController::class, 'show']);
         Route::patch('/', [ProfileController::class, 'update']);
         Route::put('/password', [ProfileController::class, 'updatePassword']);
+
+        // Profile photo (always the signed-in user's own)
+        Route::get('/photo', [ProfilePhotoController::class, 'show']);
+        Route::post('/photo', [ProfilePhotoController::class, 'store'])->middleware('throttle:10,1');
+        Route::delete('/photo', [ProfilePhotoController::class, 'destroy']);
     });
 
     Route::prefix('preferences')->group(function () {
@@ -230,6 +236,7 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('users', [UserAccountController::class, 'index']);
             Route::post('users', [UserAccountController::class, 'store']);
             Route::get('users/{user}', [UserAccountController::class, 'show']);
+            Route::get('users/{user}/photo', [ProfilePhotoController::class, 'showForUser']);
             Route::put('users/{user}', [UserAccountController::class, 'update']);
             Route::patch('users/{user}/status', [UserAccountController::class, 'updateStatus']);
             Route::post('users/{user}/reset-password', [UserAccountController::class, 'resetPassword']);
