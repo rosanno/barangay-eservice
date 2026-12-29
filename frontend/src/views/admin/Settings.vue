@@ -2,6 +2,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { fetchBarangaySettings, updateBarangaySettings } from '@/api/adminSettings'
 import { fetchAdminDocumentTypes, createDocumentType, updateDocumentType } from '@/api/adminDocumentTypes'
+import { useBarangay } from '@/composables/useBarangay'
+
+const { loadBarangay } = useBarangay()
 
 const tab = ref('info')
 const toast = ref({ show: false, text: '', color: 'success' })
@@ -36,6 +39,8 @@ async function saveInfo() {
   infoSaving.value = true
   try {
     await updateBarangaySettings({ ...infoForm.value })
+    // Refresh the sidebar and the form with what was saved
+    await Promise.all([loadBarangay(), loadInfo()])
     notify('Barangay information updated.')
   } catch (e) {
     infoErrors.value = e.response?.data?.errors || {}
@@ -52,7 +57,7 @@ const typesLoading = ref(true)
 const typeSearch = ref('')
 
 const filteredTypes = computed(() => {
-  const term = typeSearch.value.trim().toLowerCase()
+  const term = (typeSearch.value || '').trim().toLowerCase()
   if (!term) return types.value
   return types.value.filter((t) => t.name.toLowerCase().includes(term) || t.code.toLowerCase().includes(term))
 })
