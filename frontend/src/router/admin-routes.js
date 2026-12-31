@@ -52,6 +52,20 @@ export const adminRoutes = [
         meta: { ...page('Review Survey', 'census.surveys.verify'), backTo: '/admin/census/verification' },
       },
 
+      // Household surveys (enumerators and verifiers)
+      {
+        path: 'household-surveys',
+        name: 'staff-household-surveys',
+        component: () => import('@/views/staff/HouseholdSurveyList.vue'),
+        meta: page('Household Surveys', 'census.surveys.collect', 'census.surveys.verify'),
+      },
+      {
+        path: 'household-surveys/:id(\\d+)',
+        name: 'staff-household-survey',
+        component: () => import('@/views/staff/HouseholdSurveyForm.vue'),
+        meta: page('Household Survey', 'census.surveys.collect', 'census.surveys.verify'),
+      },
+
       // Enable when built (path must match the nav: "assistant")
       // { path: 'assistant', name: 'admin-ai-assistant', component: () => import('@/views/admin/AiAssistant.vue'), meta: { title: 'AI Assistant' } },
 
