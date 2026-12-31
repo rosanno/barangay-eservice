@@ -103,21 +103,7 @@
               <!-- Actions -->
               <td class="actions-cell">
                 <div class="row-actions">
-                  <v-tooltip text="View details" location="top">
-                    <template #activator="{ props }">
-                      <v-btn
-                        v-bind="props"
-                        icon="mdi-eye-outline"
-                        variant="text"
-                        density="comfortable"
-                        class="action-btn"
-                        aria-label="View details"
-                        @click="openView(req)"
-                      />
-                    </template>
-                  </v-tooltip>
-
-                  <v-menu v-if="req.transitions.length">
+                  <v-menu location="bottom end" content-class="row-menu">
                     <template #activator="{ props }">
                       <v-btn
                         v-bind="props"
@@ -129,19 +115,25 @@
                       />
                     </template>
                     <v-list density="compact">
+                      <v-list-item prepend-icon="mdi-eye-outline" @click="openView(req)">
+                        <v-list-item-title>View details</v-list-item-title>
+                      </v-list-item>
+
+                      <v-divider />
+
                       <v-list-item
-                        v-for="target in req.transitions"
+                        v-for="(label, target) in TRANSITION_LABELS"
                         :key="target"
+                        :disabled="!req.transitions.includes(target)"
+                        :prepend-icon="TRANSITION_ICONS[target]"
                         @click="handleTransition(req, target)"
                       >
-                        <v-list-item-title style="font-size: 13px">
-                          {{ TRANSITION_LABELS[target] }}
+                        <v-list-item-title>
+                          {{ label }}
                         </v-list-item-title>
                       </v-list-item>
                     </v-list>
                   </v-menu>
-                  <!-- keeps the eye icon aligned across rows when there's no menu -->
-                  <span v-else class="action-btn action-btn--spacer" />
                 </div>
               </td>
             </tr>
@@ -235,6 +227,14 @@ const TRANSITION_LABELS = {
   released: 'Mark as Released',
   rejected: 'Reject request',
   cancelled: 'Cancel request',
+}
+
+const TRANSITION_ICONS = {
+  processing: 'mdi-progress-clock',
+  ready_for_pickup: 'mdi-package-variant',
+  released: 'mdi-check-circle-outline',
+  rejected: 'mdi-close-circle-outline',
+  cancelled: 'mdi-cancel',
 }
 
 const STATUS_META = {
@@ -423,11 +423,11 @@ onMounted(() => {
 
 /* ── Action buttons ── */
 .table-head--actions {
-  width: 84px;
+  width: 52px;
 }
 .actions-cell {
   padding: 8px 5px;
-  width: 84px;
+  width: 52px;
 }
 .row-actions {
   display: flex;
@@ -449,8 +449,27 @@ onMounted(() => {
   background: #f1f3f7;
   color: #0f1e3d;
 }
-.action-btn--spacer {
-  display: inline-block;
-  pointer-events: none;
+</style>
+
+<!-- not scoped: the menu is rendered outside this component -->
+<style>
+.row-menu .v-list {
+  padding: 4px 0;
+}
+.row-menu .v-list-item.v-list-item {
+  min-height: 30px;
+  padding: 2px 12px;
+}
+.row-menu .v-list-item-title {
+  font-size: 12px;
+}
+.row-menu .v-list-item__prepend > .v-icon {
+  font-size: 16px;
+}
+.row-menu .v-list-item__prepend > .v-icon ~ .v-list-item__spacer {
+  width: 8px;
+}
+.row-menu .v-divider {
+  margin: 2px 0;
 }
 </style>

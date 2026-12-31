@@ -101,21 +101,7 @@
               <!-- Actions -->
               <td class="actions-cell">
                 <div class="row-actions">
-                  <v-tooltip text="View details" location="top">
-                    <template #activator="{ props }">
-                      <v-btn
-                        v-bind="props"
-                        icon="mdi-eye-outline"
-                        variant="text"
-                        density="comfortable"
-                        class="action-btn"
-                        aria-label="View details"
-                        @click="viewing = c"
-                      />
-                    </template>
-                  </v-tooltip>
-
-                  <v-menu>
+                  <v-menu location="bottom end" content-class="row-menu">
                     <template #activator="{ props }">
                       <v-btn
                         v-bind="props"
@@ -127,28 +113,33 @@
                       />
                     </template>
                     <v-list density="compact">
+                      <v-list-item prepend-icon="mdi-eye-outline" @click="viewing = c">
+                        <v-list-item-title style="font-size: 12px">View details</v-list-item-title>
+                      </v-list-item>
+                      <v-divider />
                       <v-list-item
                         v-for="a in actionsFor(c)"
-                        :key="a.status"
+                        :key="a.title"
                         :prepend-icon="a.icon"
+                        :disabled="a.disabled"
                         @click="changeStatus(c, a.status)"
                       >
-                        <v-list-item-title style="font-size: 13px">{{ a.title }}</v-list-item-title>
+                        <v-list-item-title style="font-size: 12px">{{ a.title }}</v-list-item-title>
                       </v-list-item>
                       <v-list-item
-                        v-if="c.status !== 'completed'"
                         prepend-icon="mdi-pencil-outline"
+                        :disabled="c.status === 'completed'"
                         @click="openEdit(c)"
                       >
-                        <v-list-item-title style="font-size: 13px">Edit</v-list-item-title>
+                        <v-list-item-title style="font-size: 12px">Edit</v-list-item-title>
                       </v-list-item>
                       <v-list-item
-                        v-if="c.status !== 'active'"
                         prepend-icon="mdi-delete-outline"
                         base-color="error"
+                        :disabled="c.status === 'active'"
                         @click="remove(c)"
                       >
-                        <v-list-item-title style="font-size: 13px">Delete</v-list-item-title>
+                        <v-list-item-title style="font-size: 12px">Delete</v-list-item-title>
                       </v-list-item>
                     </v-list>
                   </v-menu>
@@ -306,17 +297,22 @@ const statusItems = [
 const pct = (c) => (c.total_households ? Math.round((c.surveyed_households / c.total_households) * 100) : 0)
 const fmt = (d) => new Date(d).toLocaleDateString('en-PH', { year: 'numeric', month: 'short', day: 'numeric' })
 
-// Which actions each status allows (mirrors the backend transitions)
-const actionsFor = (c) => {
-  const a = []
-  if (c.status === 'draft') a.push({ title: 'Activate', status: 'active', icon: 'mdi-play' })
-  if (c.status === 'paused') a.push({ title: 'Resume', status: 'active', icon: 'mdi-play' })
-  if (c.status === 'active') a.push({ title: 'Pause', status: 'paused', icon: 'mdi-pause' })
-  if (['active', 'paused'].includes(c.status)) {
-    a.push({ title: 'Mark as completed', status: 'completed', icon: 'mdi-check-circle-outline' })
-  }
-  return a
-}
+// Every action is listed; ones the status doesn't allow are disabled
+const actionsFor = (c) => [
+  {
+    title: c.status === 'paused' ? 'Resume' : 'Activate',
+    status: 'active',
+    icon: 'mdi-play',
+    disabled: !['draft', 'paused'].includes(c.status),
+  },
+  { title: 'Pause', status: 'paused', icon: 'mdi-pause', disabled: c.status !== 'active' },
+  {
+    title: 'Mark as completed',
+    status: 'completed',
+    icon: 'mdi-check-circle-outline',
+    disabled: !['active', 'paused'].includes(c.status),
+  },
+]
 
 const notify = (text, color = 'success') => (toast.value = { show: true, text, color })
 
@@ -469,11 +465,11 @@ const emptyText = computed(() => (search.value || statusFilter.value !== 'all'
 
 /* ── Action buttons ── */
 .table-head--actions {
-  width: 84px;
+  width: 52px;
 }
 .actions-cell {
   padding: 8px 5px;
-  width: 84px;
+  width: 52px;
 }
 .row-actions {
   display: flex;
@@ -494,5 +490,25 @@ const emptyText = computed(() => (search.value || statusFilter.value !== 'all'
 .action-btn:hover {
   background: #f1f3f7;
   color: #0f1e3d;
+}
+</style>
+
+<!-- not scoped: the menu is rendered outside this component -->
+<style>
+.row-menu .v-list {
+  padding: 4px 0;
+}
+.row-menu .v-list-item.v-list-item {
+  min-height: 30px;
+  padding: 2px 12px;
+}
+.row-menu .v-list-item__prepend > .v-icon {
+  font-size: 16px;
+}
+.row-menu .v-list-item__prepend > .v-icon ~ .v-list-item__spacer {
+  width: 8px;
+}
+.row-menu .v-divider {
+  margin: 2px 0;
 }
 </style>

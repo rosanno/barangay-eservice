@@ -361,7 +361,7 @@ const matrixGroups = computed(() => {
               <!-- Actions -->
               <td class="actions-cell">
                 <div class="row-actions">
-                  <v-menu>
+                  <v-menu location="bottom end" content-class="row-menu">
                     <template #activator="{ props }">
                       <v-btn
                         v-bind="props"
@@ -374,22 +374,22 @@ const matrixGroups = computed(() => {
                     </template>
                     <v-list density="compact">
                       <v-list-item prepend-icon="mdi-pencil-outline" @click="openEdit(u)">
-                        <v-list-item-title style="font-size: 13px">Edit roles &amp; profile</v-list-item-title>
+                        <v-list-item-title>Edit roles &amp; profile</v-list-item-title>
                       </v-list-item>
                       <v-list-item prepend-icon="mdi-lock-reset" @click="resetPassword(u)">
-                        <v-list-item-title style="font-size: 13px">Reset password</v-list-item-title>
+                        <v-list-item-title>Reset password</v-list-item-title>
                       </v-list-item>
                       <template v-if="u.id !== auth.user?.id">
                         <v-list-item
                           :prepend-icon="isActive(u) ? 'mdi-account-off-outline' : 'mdi-account-check-outline'"
                           @click="toggleStatus(u)"
                         >
-                          <v-list-item-title style="font-size: 13px">
+                          <v-list-item-title>
                             {{ isActive(u) ? 'Deactivate' : 'Activate' }}
                           </v-list-item-title>
                         </v-list-item>
                         <v-list-item prepend-icon="mdi-delete-outline" base-color="error" @click="remove(u)">
-                          <v-list-item-title style="font-size: 13px">Delete</v-list-item-title>
+                          <v-list-item-title>Delete</v-list-item-title>
                         </v-list-item>
                       </template>
                     </v-list>
@@ -818,15 +818,15 @@ const matrixGroups = computed(() => {
 }
 
 .action-btn {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 8px;
   color: #8a8f98;
   transition: background 0.15s, color 0.15s;
 }
 
 .action-btn :deep(.v-icon) {
-  font-size: 18px;
+  font-size: 16px;
 }
 
 .action-btn:hover {
@@ -867,5 +867,25 @@ const matrixGroups = computed(() => {
 
 .group-row .sticky-col {
   background: #f7f5f0;
+}
+</style>
+
+<!-- not scoped: the menu is rendered outside this component -->
+<style>
+.row-menu .v-list {
+  padding: 4px 0;
+}
+.row-menu .v-list-item.v-list-item {
+  min-height: 30px;
+  padding: 2px 12px;
+}
+.row-menu .v-list-item-title {
+  font-size: 12px;
+}
+.row-menu .v-list-item__prepend > .v-icon {
+  font-size: 16px;
+}
+.row-menu .v-list-item__prepend > .v-icon ~ .v-list-item__spacer {
+  width: 8px;
 }
 </style>
