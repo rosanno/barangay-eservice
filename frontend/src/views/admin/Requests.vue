@@ -119,6 +119,14 @@
                         <v-list-item-title>View details</v-list-item-title>
                       </v-list-item>
 
+                      <v-list-item
+                        v-if="authStore.can('documents.approve')"
+                        prepend-icon="mdi-text-box-search-outline"
+                        @click="openAiCheck(req)"
+                      >
+                        <v-list-item-title>AI document check</v-list-item-title>
+                      </v-list-item>
+
                       <v-divider />
 
                       <v-list-item
@@ -158,6 +166,19 @@
       :request-id="viewingId"
       @updated="loadRequests(filters.page)"
     />
+
+    <!-- ─── AI document check ────────────────────────────────────── -->
+    <v-dialog v-model="aiDialog.open" max-width="700" scrollable>
+      <v-card>
+        <v-card-text class="pa-3">
+          <AiDocumentPanel v-if="aiDialog.requestId" :request-id="aiDialog.requestId" />
+        </v-card-text>
+        <v-card-actions>
+          <v-spacer />
+          <v-btn variant="text" @click="aiDialog.open = false">Close</v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-dialog>
 
     <!-- ─── Rejection reason dialog (list-level ⋮ menu actions) ──── -->
     <v-dialog v-model="rejectDialog.open" max-width="420">
@@ -207,8 +228,18 @@ import {
 } from '@/api/adminDocumentRequests'
 import { fetchDocumentTypes } from '@/api/documentRequests'
 import DocumentRequestDetailDialog from '@/components/DocumentRequestDetailDialog.vue'
+import AiDocumentPanel from '@/components/AiDocumentPanel.vue'
+import { useAuthStore } from '@/store/auth'
 
 const route = useRoute()
+const authStore = useAuthStore()
+
+const aiDialog = reactive({ open: false, requestId: null })
+
+function openAiCheck(req) {
+  aiDialog.requestId = req.id
+  aiDialog.open = true
+}
 
 const tableColumns = ['Resident', 'Document type', 'Tracking #', 'Status', 'Date', '']
 
