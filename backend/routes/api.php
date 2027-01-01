@@ -4,6 +4,7 @@ use App\Http\Controllers\Api\Admin\AppointmentReportController;
 use App\Http\Controllers\Api\Admin\CensusCampaignController;
 use App\Http\Controllers\Api\Admin\CensusReportController;
 use App\Http\Controllers\Api\Admin\DemographicsReportController;
+use App\Http\Controllers\Api\Admin\DocumentAnalysisController;
 use App\Http\Controllers\Api\Admin\HouseholdAdminController;
 use App\Http\Controllers\Api\Admin\HouseholdStatisticsController;
 use App\Http\Controllers\HouseholdController;
@@ -174,7 +175,17 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/', [DocumentRequestAdminController::class, 'store'])->middleware(Can::for('documents.create'));
             Route::get('/{documentRequest}', [DocumentRequestAdminController::class, 'show'])->middleware(Can::for('documents.view'));
             Route::patch('/{documentRequest}/status', [DocumentRequestAdminController::class, 'updateStatus'])->middleware(Can::for('documents.approve'));
+
+            // AI document processing
+            Route::get('/{documentRequest}/analyses', [DocumentAnalysisController::class, 'index'])->middleware(Can::for('documents.view'));
+            Route::post('/{documentRequest}/attachments/{attachment}/analyze', [DocumentAnalysisController::class, 'store'])
+                ->whereNumber('attachment')
+                ->middleware(['throttle:20,1', Can::for('documents.approve')]);
         });
+
+        // AI document processing: staff review
+        Route::patch('analyses/{analysis}/review', [DocumentAnalysisController::class, 'review'])
+            ->middleware(Can::for('documents.approve'));
 
         Route::get('document-types', [DocumentTypeAdminController::class, 'index'])->middleware(Can::for('documents.view'));
         Route::post('document-types', [DocumentTypeAdminController::class, 'store'])->middleware(Can::for('settings.manage'));

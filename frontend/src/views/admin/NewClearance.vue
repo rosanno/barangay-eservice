@@ -1,5 +1,5 @@
 <template>
-  <div style="max-width: 640px">
+  <div class="mx-auto w-100" style="max-width: 640px">
     <v-card variant="flat" style="background: #ffffff; border-radius: 10px; box-shadow: none">
       <div class="d-flex align-center px-5 pt-5 pb-0">
         <v-icon icon="mdi-file-plus-outline" size="16" style="color: #f5a623; margin-right: 7px" />
