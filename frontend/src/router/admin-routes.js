@@ -40,6 +40,7 @@ export const adminRoutes = [
       { path: 'reports/demographics', name: 'admin-reports-demographics', component: () => import('@/views/admin/DemographicsPage.vue'), meta: page('Demographics Report', 'reports.view') },
       { path: 'reports/households', name: 'admin-reports-households', component: () => import('@/views/admin/HouseholdStatistics.vue'), meta: page('Household Statistics', 'reports.view') },
       { path: 'reports/census', name: 'admin-reports-census', component: () => import('@/views/admin/CensusReports.vue'), meta: page('Census Reports', 'reports.view') },
+      { path: 'reports/census-insights', name: 'admin-reports-census-insights', component: () => import('@/views/admin/CensusInsights.vue'), meta: page('AI Census Insights', 'reports.view') },
       { path: 'reports/appointments', name: 'admin-reports-appointments', component: () => import('@/views/admin/AppointmentReport.vue'), meta: page('Appointment Report', 'reports.view') },
 
       // Census
