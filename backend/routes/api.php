@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Api\Admin\AppointmentReportController;
 use App\Http\Controllers\Api\Admin\CensusCampaignController;
+use App\Http\Controllers\Api\Admin\CensusInsightController;
 use App\Http\Controllers\Api\Admin\CensusReportController;
 use App\Http\Controllers\Api\Admin\DemographicsReportController;
 use App\Http\Controllers\Api\Admin\DocumentAnalysisController;
@@ -232,6 +233,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/export', [AppointmentReportController::class, 'export'])->middleware(Can::for('reports.export'));
             Route::get('/', [AppointmentReportController::class, 'index'])->middleware(Can::for('reports.view'));
         });
+
+        // AI census and demographic insights
+        Route::get('census-insights', [CensusInsightController::class, 'show'])->middleware(Can::for('reports.view'));
+        Route::post('census-insights', [CensusInsightController::class, 'generate'])->middleware(['throttle:5,1', Can::for('reports.view')]);
 
         // Census
         Route::get('household-surveys/verification', [HouseholdSurveyController::class, 'queue'])->middleware(Can::for('census.surveys.verify'));
